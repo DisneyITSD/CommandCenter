@@ -1820,6 +1820,7 @@ html[data-theme=dark] #arTable td.sc-low{background:#3b1519;color:#fca5a5}
   </div>
   <div id="arRange" class="range-banner"></div>
   <div class="daily-summary" id="arMeta"></div>
+  <div class="podium" id="arPodium"></div>
   <div id="arWarn" class="note red" hidden></div>
   <div class="panel ss-full"><div class="schedule-container"><table id="arTable"><thead></thead><tbody></tbody></table></div></div>
   <details class="view-more"><summary>ℹ️ How the points are computed</summary>
@@ -8058,7 +8059,7 @@ function buildAutoRank() {
   const selYms = arMonths.filter(m => arSel.has(m));
   if (!estData.length) {
     head.innerHTML = ''; body.innerHTML = '<tr><td>Schedule data must be loaded first</td></tr>';
-    $('arMeta').innerHTML = ''; $('arRange').textContent = ''; $('arWarn').hidden = true; arRows = [];
+    $('arMeta').innerHTML = ''; $('arPodium').innerHTML = ''; $('arRange').textContent = ''; $('arWarn').hidden = true; arRows = [];
     return;
   }
   const today = ymd(estNow());
@@ -8175,6 +8176,16 @@ function buildAutoRank() {
   const val = a => col === 'name' ? a.name : col === 'sup' ? a.sup : col === 'total' ? a.total : col === 'rank' ? a.rank : a.pts[col];
   rows.sort((a, b) => ssCmp(val(a), val(b), dir) || (col === 'total' ? (b.v.att ?? -1) - (a.v.att ?? -1) : 0) || a.name.localeCompare(b.name));
   arRows = rows;
+
+  /* Top 3 podium: highest TOTAL among the ranked agents (same supervisor / search filters as the table, whatever the table is sorted by) */
+  const medals = [['🥇', '#f5b301'], ['🥈', '#94a3b8'], ['🥉', '#cd7f32']];
+  $('arPodium').innerHTML = rows.filter(a => a.complete).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)).slice(0, 3).map((a, n) => `
+    <div class="pod" style="--c:${medals[n][1]}">
+      <div class="medal">${medals[n][0]}</div>
+      <div class="pn">${esc(a.name)}</div>
+      <div class="ps">${fmtPts(a.total)}</div>
+      <small>${esc(a.sup)}</small>
+    </div>`).join('');
 
   const arrow = c => arSort.col === c ? (arSort.asc ? ' ▲' : ' ▼') : '';
   head.innerHTML = `<tr><th data-c="name" style="text-align:left">Agent Name${arrow('name')}</th><th data-c="sup">Supervisor${arrow('sup')}</th>` +
