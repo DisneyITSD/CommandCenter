@@ -1823,18 +1823,18 @@ html[data-theme=dark] #arTable td.sc-low{background:#3b1519;color:#fca5a5}
   <div id="arWarn" class="note red" hidden></div>
   <div class="panel ss-full"><div class="schedule-container"><table id="arTable"><thead></thead><tbody></tbody></table></div></div>
   <details class="view-more"><summary>ℹ️ How the points are computed</summary>
-    <div class="view-hint">Each agent's value is turned into points with these bands (the highest band that the value reaches). Total = 100 points. The exact value is used, rounded to 2 decimals (3 for Misroute Rate).</div>
+    <div class="view-hint">Each agent's value is turned into points with these bands (the highest band that the value reaches). All five are proportional, as in the Excel: Attendance MIN(att ÷ 95%, 1) × 35, Quality MIN(QA ÷ 95%, 1) × 25, FCR MIN(FCR ÷ 82%, 1) × 10, Work Rate MIN(WR ÷ 75%, 1) × 25, Misroute MAX(0, 1 − rate ÷ 5) × 5. Total = 100 points. Points are rounded to 2 decimals.</div>
     <div class="ar-bands">
       <table><thead><tr><th colspan="2">Attendance (35)</th></tr></thead><tbody>
-        <tr><td>35</td><td>100%</td></tr><tr><td>30</td><td>≥ 98%</td></tr><tr><td>25</td><td>≥ 95%</td></tr><tr><td>20</td><td>≥ 93%</td></tr><tr><td>15</td><td>≥ 91%</td></tr><tr><td>10</td><td>≥ 89%</td></tr><tr><td>0</td><td>&lt; 89%</td></tr></tbody></table>
+        <tr><td>35</td><td>≥ 95%</td></tr><tr><td colspan="2">below 95%: attendance ÷ 95% × 35</td></tr></tbody></table>
       <table><thead><tr><th colspan="2">Call &amp; Ticket Quality (25)</th></tr></thead><tbody>
-        <tr><td>25</td><td>&gt; 98%</td></tr><tr><td>20</td><td>95 – 98%</td></tr><tr><td>15</td><td>90 – 94%</td></tr><tr><td>10</td><td>85 – 89%</td></tr><tr><td>5</td><td>&lt; 85%</td></tr></tbody></table>
+        <tr><td>25</td><td>≥ 95%</td></tr><tr><td colspan="2">below 95%: QA ÷ 95% × 25</td></tr></tbody></table>
       <table><thead><tr><th colspan="2">FCR (10)</th></tr></thead><tbody>
-        <tr><td>10</td><td>≥ 82%</td></tr><tr><td>8</td><td>70 – 81%</td></tr><tr><td>6</td><td>60 – 69%</td></tr><tr><td>4</td><td>50 – 59%</td></tr><tr><td>2</td><td>&lt; 50%</td></tr></tbody></table>
+        <tr><td>10</td><td>≥ 82%</td></tr><tr><td colspan="2">below 82%: FCR ÷ 82% × 10</td></tr></tbody></table>
       <table><thead><tr><th colspan="2">Misroute Rate (5)</th></tr></thead><tbody>
-        <tr><td>5</td><td>&lt; 1.030%</td></tr><tr><td>3</td><td>1.031 – 1.49%</td></tr><tr><td>2</td><td>1.5 – 1.99%</td></tr><tr><td>0</td><td>≥ 2.0%</td></tr></tbody></table>
+        <tr><td>5</td><td>0%</td></tr><tr><td colspan="2">(1 − rate ÷ 5%) × 5, so 5% or more = 0</td></tr></tbody></table>
       <table><thead><tr><th colspan="2">Work Rate (25)</th></tr></thead><tbody>
-        <tr><td id="arWrTop">25</td><td>≥ 75%</td></tr><tr><td>20</td><td>73 – 74%</td></tr><tr><td>15</td><td>70 – 72%</td></tr><tr><td>10</td><td>65 – 69%</td></tr><tr><td>5</td><td>60 – 64%</td></tr><tr><td>0</td><td>&lt; 60%</td></tr></tbody></table>
+        <tr><td id="arWrTop">25</td><td>≥ 75%</td></tr><tr><td colspan="2">below 75%: Work Rate ÷ 75% × 25</td></tr></tbody></table>
     </div>
     <div class="view-hint">An agent is only ranked when all five measures have data; agents missing one are shown with a ⚠ and a partial total. For months with no schedule data (before the dashboard had it), Attendance points are taken straight from the Attendance column of the Stack Ranking tab (marked "from sheet"). With several months ticked, the percentages are taken over all the ticked months together (attendance = hours worked / hours expected; QA = average of all audits; the other three = average of the monthly figures).</div>
   </details>
@@ -8002,11 +8002,13 @@ function buildScoreSummary() {
 const AR_MAX = { att: 35, qa: 25, fcr: 10, wr: 25, mis: 5 };
 const AR_WR_TOP = 25;   // points for Work Rate >= 75% (the Excel screenshot shows 15, which would make the scorecard add up to 90, so 25 is used - change here if that is wrong)
 const arR = (v, d) => { const k = Math.pow(10, d); return Math.round(v * k) / k; };
-const arPtsAtt = v => { if (v == null) return null; v = arR(v, 2); return v >= 100 ? 35 : v >= 98 ? 30 : v >= 95 ? 25 : v >= 93 ? 20 : v >= 91 ? 15 : v >= 89 ? 10 : 0; };
-const arPtsQa  = v => { if (v == null) return null; v = arR(v, 2); return v > 98 ? 25 : v >= 95 ? 20 : v >= 90 ? 15 : v >= 85 ? 10 : 5; };
-const arPtsFcr = v => { if (v == null) return null; v = arR(v, 2); return v >= 82 ? 10 : v >= 70 ? 8 : v >= 60 ? 6 : v >= 50 ? 4 : 2; };
-const arPtsWr  = v => { if (v == null) return null; v = arR(v, 2); return v >= 75 ? AR_WR_TOP : v >= 73 ? 20 : v >= 70 ? 15 : v >= 65 ? 10 : v >= 60 ? 5 : 0; };
-const arPtsMis = v => { if (v == null) return null; v = arR(v, 3); return v < 1.03 ? 5 : v < 1.5 ? 3 : v < 2 ? 2 : 0; };
+/* Attendance is proportional, like the Excel: MIN(attendance / 95%, 1) x 35 (95% or more = full 35 pts) */
+const AR_ATT_TARGET = 95;
+const arPtsAtt = v => { if (v == null) return null; return arR(Math.max(0, Math.min(v / AR_ATT_TARGET, 1)) * AR_MAX.att, 2); };
+const arPtsQa  = v => v == null ? null : arR(Math.max(0, Math.min(v / 95, 1)) * AR_MAX.qa, 2);      // MIN(QA / 95%, 1) x 25
+const arPtsFcr = v => v == null ? null : arR(Math.max(0, Math.min(v / 82, 1)) * AR_MAX.fcr, 2);     // MIN(FCR / 82%, 1) x 10
+const arPtsWr  = v => v == null ? null : arR(Math.max(0, Math.min(v / 75, 1)) * AR_WR_TOP, 2);      // MIN(Work Rate / 75%, 1) x 25
+const arPtsMis = v => v == null ? null : arR(Math.max(0, 1 - v / 5) * AR_MAX.mis, 2);               // MAX(0, 1 - Misroute rate / 5) x 5 (rate in %, so 5% or more = 0 pts)
 const AR_COLS = [['att', 'Attendance', arPtsAtt, 2], ['qa', 'Call &amp; Ticket Quality', arPtsQa, 2], ['fcr', 'FCR', arPtsFcr, 2], ['mis', 'Misroute Rate', arPtsMis, 3], ['wr', 'Work Rate', arPtsWr, 2]];   // same order as the Google Sheet columns
 
 let arSel = new Set(), arSelInit = false, arWired = false, arMonths = [], arRows = [], arSort = { col: 'total', asc: false }, arLabel = '';
@@ -8103,7 +8105,7 @@ function buildAutoRank() {
     const attSheet = v.att == null ? pick(attSheetBy, k) : null;       // no hours expected in these months -> use the sheet's attendance points
     const pts = {}; let total = 0, have = 0;
     AR_COLS.forEach(([key, , fn]) => { pts[key] = key === 'att' && attSheet != null ? attSheet : fn(v[key]); if (pts[key] != null) { total += pts[key]; have++; } });
-    return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, attSheet: attSheet != null, total: have ? total : null, complete: have === AR_COLS.length, missing: AR_COLS.length - have };
+    return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, attSheet: attSheet != null, total: have ? arR(total, 2) : null, complete: have === AR_COLS.length, missing: AR_COLS.length - have };
   });
 
   /* Rank only the agents that have all five measures */
