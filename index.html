@@ -2656,7 +2656,7 @@ function tabSkill() {
   return m;
 }
 const skillLookup = name => teamIdx.get(normName(name)) || tabSkill().get(normName(name)) || '';
-const SKILL_TABLES = ['qaTable', 'metricTable', 'mcsTable'];   // the QA / Metric Scorecard / Stack Ranking tables on the Summary tab have no Skill column (already filtered by the Phone / Chat switch)
+const SKILL_TABLES = [];   // no table shows a Skill column: the Phone / Chat switch already filters every page
 function skillOfCell(c0) {
   const cl = c0.cloneNode(true);
   cl.querySelectorAll('small,.caret,.rank').forEach(x => x.remove());
