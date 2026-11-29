@@ -1807,7 +1807,7 @@ html[data-theme=dark] #arTable td.sc-low{background:#3b1519;color:#fca5a5}
 
 <!-- ============ STACK RANKING (AUTO): points calculated from the dashboard data ============ -->
 <section class="tab-panel" id="autoRankTab" hidden>
-  <div class="view-hint">🏆 Stack ranking calculated automatically: Attendance (from the Attendance tracker), Call &amp; Ticket Quality (QA audits), FCR, Misroute Rate and Work Rate (Overall Metric Scorecard tab) are turned into points with the scoring table below.<br>Pick the month(s), then use <b>Copy points</b> to paste the result straight into your Google Sheet, or <b>Download CSV</b> for the full detail.</div>
+  <div class="view-hint">🏆 Stack ranking calculated automatically: Attendance (from the Attendance tracker; older months from the Stack Ranking tab), Call &amp; Ticket Quality (QA audits), FCR, Misroute Rate and Work Rate (Overall Metric Scorecard tab) are turned into points with the scoring table below.<br>Pick the month(s), then use <b>Copy points</b> to paste the result straight into your Google Sheet, or <b>Download CSV</b> for the full detail.</div>
   <div class="controls">
     <div class="msel" id="arMonthWrap">
       <button type="button" id="arMonthBtn" class="msel-btn">Month ▾</button>
@@ -1836,7 +1836,7 @@ html[data-theme=dark] #arTable td.sc-low{background:#3b1519;color:#fca5a5}
       <table><thead><tr><th colspan="2">Work Rate (25)</th></tr></thead><tbody>
         <tr><td id="arWrTop">25</td><td>≥ 75%</td></tr><tr><td>20</td><td>73 – 74%</td></tr><tr><td>15</td><td>70 – 72%</td></tr><tr><td>10</td><td>65 – 69%</td></tr><tr><td>5</td><td>60 – 64%</td></tr><tr><td>0</td><td>&lt; 60%</td></tr></tbody></table>
     </div>
-    <div class="view-hint">An agent is only ranked when all five measures have data; agents missing one are shown with a ⚠ and a partial total. With several months ticked, the percentages are taken over all the ticked months together (attendance = hours worked / hours expected; QA = average of all audits; the other three = average of the monthly figures).</div>
+    <div class="view-hint">An agent is only ranked when all five measures have data; agents missing one are shown with a ⚠ and a partial total. For months with no schedule data (before the dashboard had it), Attendance points are taken straight from the Attendance column of the Stack Ranking tab (marked "from sheet"). With several months ticked, the percentages are taken over all the ticked months together (attendance = hours worked / hours expected; QA = average of all audits; the other three = average of the monthly figures).</div>
   </details>
 </section>
 
@@ -8085,13 +8085,25 @@ function buildAutoRank() {
   const wrBy = mcsBy('Working Rate', 'Work Rate'), fcrBy = mcsBy('FCR Count (First Contact Resolution)', 'FCR'), misBy = mcsBy('Misroutes', 'Misroutes');
   const pick = (m, k) => m.has(k) ? m.get(k) : null;
 
+  /* Months with no schedule data (before the dashboard had it): Attendance POINTS come from the Attendance column of the Stack Ranking ("metric scorecard") tab */
+  const mAttCol = metricHeads.findIndex(h => h.toLowerCase().trim() === 'attendance'), attSheetBy = new Map();
+  if (mAttCol >= 0 && metricIdx.agent >= 0) {
+    const lists = new Map();
+    metricRows.filter(r => metricIdx.month < 0 || selYms.some(t => ssMonthMatches(r[metricIdx.month], t))).forEach(r => {
+      const v = metricVal(r[mAttCol]); if (typeof v !== 'number' || v < 0 || v > AR_MAX.att) return;
+      const k = normName(r[metricIdx.agent]); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(v);
+    });
+    lists.forEach((l, k) => attSheetBy.set(k, l.reduce((a, b) => a + b, 0) / l.length));
+  }
+
   const supSel = $('arSupervisor'), sup = supSel.value || ALL, q = up($('arSearch').value);
   const rows = estData.filter(r => (sup === ALL || r.Supervisor === sup) && (!q || up(r.Name).includes(q))).map(r => {
     const k = normName(r.Name), c = trackerSummary(days.map(d => attendanceFor(r, d, today, idx)));
     const v = { att: c.pct, qa: ssAvg(qaBy.get(k) || []), fcr: pick(fcrBy, k), wr: pick(wrBy, k), mis: pick(misBy, k) };
+    const attSheet = v.att == null ? pick(attSheetBy, k) : null;       // no hours expected in these months -> use the sheet's attendance points
     const pts = {}; let total = 0, have = 0;
-    AR_COLS.forEach(([key, , fn]) => { pts[key] = fn(v[key]); if (pts[key] != null) { total += pts[key]; have++; } });
-    return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, total: have ? total : null, complete: have === AR_COLS.length, missing: AR_COLS.length - have };
+    AR_COLS.forEach(([key, , fn]) => { pts[key] = key === 'att' && attSheet != null ? attSheet : fn(v[key]); if (pts[key] != null) { total += pts[key]; have++; } });
+    return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, attSheet: attSheet != null, total: have ? total : null, complete: have === AR_COLS.length, missing: AR_COLS.length - have };
   });
 
   /* Rank only the agents that have all five measures */
@@ -8114,7 +8126,7 @@ function buildAutoRank() {
     const sc = supClass(a.sup);
     const cells = AR_COLS.map(([key, , , d]) => a.pts[key] == null
       ? '<td class="nodata">No Data</td>'
-      : `<td class="${band(a.pts[key], AR_MAX[key]).trim()}"><b>${a.pts[key]}</b><small>${rawFmt(key, a.v[key], d)}</small></td>`).join('');
+      : `<td class="${band(a.pts[key], AR_MAX[key]).trim()}"${key === 'att' && a.attSheet ? ' title="No schedule data for this month: attendance points taken from the Stack Ranking tab"' : ''}><b>${+(+a.pts[key]).toFixed(2)}</b><small>${key === 'att' && a.attSheet ? 'from sheet' : rawFmt(key, a.v[key], d)}</small></td>`).join('');
     const totCls = a.total >= 85 ? 'sc-good' : a.total >= 60 ? 'sc-mid' : 'sc-low';
     const tot = a.total == null ? '<td class="nodata">No Data</td>'
       : `<td class="${totCls}${a.complete ? '' : ' partial'}" title="${a.complete ? '' : 'Partial total: ' + a.missing + ' measure(s) have no data, so this agent is not ranked'}"><b>${a.total}${a.complete ? '' : ' ⚠'}</b></td>`;
@@ -8124,7 +8136,7 @@ function buildAutoRank() {
   arLabel = selYms.length === 1 ? ssYmLabel(selYms[0]) : `${ssYmLabel(selYms[0])} - ${ssYmLabel(selYms[selYms.length - 1])}`;
   $('arRange').textContent = '📅 ' + arLabel + (selYms.length > 1 ? ` (${selYms.length} months)` : '') + (sup === ALL ? '' : ` · ${sup}`);
   const done = rows.filter(a => a.complete), avg = done.length ? done.reduce((t, a) => t + a.total, 0) / done.length : null;
-  $('arMeta').innerHTML = [['👤 Agents', rows.length], ['🏆 Ranked', done.length], ['📊 Average total', avg == null ? '—' : avg.toFixed(2)], ['⚠ Missing data', rows.length - done.length]]
+  $('arMeta').innerHTML = [['👤 Agents', rows.length], ['🏆 Ranked', done.length], ['📊 Average total', avg == null ? '—' : avg.toFixed(2)], ['⚠ Missing data', rows.length - done.length]].concat(rows.some(a => a.attSheet) ? [['📄 Attendance from sheet', rows.filter(a => a.attSheet).length]] : [])
     .map(([t, v]) => `<div class="summary-box">${t}: <span>${v}</span></div>`).join('');
   const warn = [];
   if (missingCols.length) warn.push(`Could not find the ${missingCols.join(', ')} column in the Overall Metric Scorecard tab, so those points are blank.`);
@@ -8141,8 +8153,8 @@ function arCopy() {
 function arDownload() {
   if (!arRows.length) { toast('Nothing to download'); return; }
   const cell = v => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const head = ['Agent Name', 'Supervisor', 'Attendance %', 'Attendance pts', 'Call & Ticket Quality %', 'Call & Ticket Quality pts', 'FCR %', 'FCR pts', 'Misroute Rate %', 'Misroute Rate pts', 'Work Rate %', 'Work Rate pts', 'TOTAL', 'Rank'];
-  const lines = [head, ...arRows.map(a => [a.name, a.sup, ...AR_COLS.flatMap(([k, , , d]) => [a.v[k] == null ? '' : a.v[k].toFixed(d), a.pts[k]]), a.total, a.rank])];
+  const head = ['Agent Name', 'Supervisor', 'Attendance %', 'Attendance pts', 'Call & Ticket Quality %', 'Call & Ticket Quality pts', 'FCR %', 'FCR pts', 'Misroute Rate %', 'Misroute Rate pts', 'Work Rate %', 'Work Rate pts', 'TOTAL', 'Rank', 'Attendance source'];
+  const lines = [head, ...arRows.map(a => [a.name, a.sup, ...AR_COLS.flatMap(([k, , , d]) => [a.v[k] == null ? '' : a.v[k].toFixed(d), a.pts[k]]), a.total, a.rank, a.attSheet ? 'Stack Ranking tab' : a.v.att == null ? '' : 'Dashboard'])];
   const blob = new Blob(['\uFEFF' + lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `stack-ranking-${arLabel.replace(/[^\w]+/g, '-')}.csv`;
