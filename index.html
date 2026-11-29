@@ -1729,10 +1729,10 @@ html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#
   </div>
   <div id="ssTopWrap" hidden>
     <div id="ssRange" class="range-banner"></div>
-    <div class="stats sum-cards" id="ssCards"></div>
+    <h3 class="sum-h">Monthly trend</h3>
+    <div class="sum-grid3" id="ssTrend"></div>
 
-    <h3 class="sum-h" id="ssTodayTitle">Today's staffing</h3>
-    <div class="daily-summary" id="ssToday"></div>
+    <div class="stats sum-cards" id="ssCards"></div>
 
     <h3 class="sum-h">Top performers</h3>
     <div class="podium" id="ssPodium"></div>
@@ -1741,21 +1741,6 @@ html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#
 
     <h3 class="sum-h">Needs attention</h3>
     <div class="sum-grid3" id="ssAttn"></div>
-
-    <h3 class="sum-h">Quality Assurance <button type="button" class="sum-link" onclick="ssGoTab('qaTab')">Open page →</button></h3>
-    <div class="daily-summary" id="ssQaMeta"></div>
-    <div class="panel ss-full"><div class="schedule-container"><table id="ssQaTable"><thead></thead><tbody></tbody></table></div></div>
-
-    <h3 class="sum-h">Metric Scorecard <button type="button" class="sum-link" onclick="ssGoTab('mcsTab')">Open page →</button></h3>
-    <div class="daily-summary" id="ssMcsMeta"></div>
-    <div class="panel ss-full"><div class="schedule-container"><table id="ssMcsTable"><thead></thead><tbody></tbody></table></div></div>
-
-    <h3 class="sum-h">Stack Ranking <button type="button" class="sum-link" onclick="ssGoTab('metricTab')">Open page →</button></h3>
-    <div class="daily-summary" id="ssMetricMeta"></div>
-    <div class="panel ss-full"><div class="schedule-container"><table id="ssMetricTable"><thead></thead><tbody></tbody></table></div></div>
-
-    <h3 class="sum-h">Monthly trend</h3>
-    <div class="sum-grid3" id="ssTrend"></div>
 
     <h3 class="sum-h" id="ssAgentsTitle">Current Month Scorecard</h3>
     <div class="range-banner" id="ssCurNote"></div>
@@ -1774,6 +1759,19 @@ html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#
     <div class="schedule-container">
       <table id="ssTable" class="nosort"><thead></thead><tbody></tbody></table>
     </div>
+  </div>
+  <div id="ssFullWrap" hidden>
+    <h3 class="sum-h">Quality Assurance <button type="button" class="sum-link" onclick="ssGoTab('qaTab')">Open page →</button></h3>
+    <div class="daily-summary" id="ssQaMeta"></div>
+    <div class="panel ss-full"><div class="schedule-container"><table id="ssQaTable"><thead></thead><tbody></tbody></table></div></div>
+
+    <h3 class="sum-h">Metric Scorecard <button type="button" class="sum-link" onclick="ssGoTab('mcsTab')">Open page →</button></h3>
+    <div class="daily-summary" id="ssMcsMeta"></div>
+    <div class="panel ss-full"><div class="schedule-container"><table id="ssMcsTable"><thead></thead><tbody></tbody></table></div></div>
+
+    <h3 class="sum-h">Stack Ranking <button type="button" class="sum-link" onclick="ssGoTab('metricTab')">Open page →</button></h3>
+    <div class="daily-summary" id="ssMetricMeta"></div>
+    <div class="panel ss-full"><div class="schedule-container"><table id="ssMetricTable"><thead></thead><tbody></tbody></table></div></div>
   </div>
   <details class="view-more"><summary>ℹ️ About the tables and export</summary>
     <div class="view-hint">Click a column title to sort; 🚩 on a score means it is below target; the Coaching column lists every measure that is below target. Work Rate, FCR and Misroutes come from the Overall Metric Scorecard.<br>The Current Month Scorecard always shows the current month only, whatever months are ticked.<br>⚙ Columns hides columns you don't use (remembered in this browser). 🔗 Copy link shares this exact view. Press / anywhere to jump to an agent.</div>
@@ -7710,7 +7708,7 @@ function buildScoreSummary() {
   if (!ym || !estData.length) {
     head.innerHTML = '';
     body.innerHTML = '<tr><td>Pick a month (schedule data must be loaded)</td></tr>';
-    $('ssTopWrap').hidden = true;
+    $('ssTopWrap').hidden = true; $('ssFullWrap').hidden = true;
     return;
   }
 
@@ -7795,7 +7793,7 @@ function buildScoreSummary() {
   const byTotal = data.some(a => a.total != null);
   const rankDesc = (rows, key, tie) => rows.slice().sort((a, b) => b[key] - a[key] || (tie ? b[tie] - a[tie] : 0) || a.name.localeCompare(b.name));
   const top3 = (byTotal ? rankDesc(data.filter(a => a.total != null), 'total') : rankDesc(data.filter(a => a.qa != null), 'qa', 'audits')).slice(0, 3);
-  $('ssTopWrap').hidden = !data.length;
+  $('ssTopWrap').hidden = !data.length; $('ssFullWrap').hidden = !data.length;
   $('ssPodium').innerHTML = top3.length ? top3.map((a, n) => `<div class="pod" style="--c:${medals[n][1]}"><div class="medal">${medals[n][0]}</div>
     <div class="pn">${esc(a.name)}</div><div class="ps">${byTotal ? ssFmt(a.total, 1, ' pts') : ssFmt(a.qa)}</div><small>${esc(a.sup)}</small></div>`).join('')
     : '<div class="empty" style="--c:#6c757d">No scores for this month yet</div>';
@@ -7822,16 +7820,6 @@ function buildScoreSummary() {
     a.flagsN = a.low.length;
     a.flagRed = ((a.att != null && a.att < 91) + (a.qa != null && a.qa < 85)) >= 2;
   });
-
-  /* Today's staffing (always the real today, filtered by supervisor) */
-  const todayInfo = bySup.map(r => attendanceFor(r, today, today, idx));
-  const tSched = todayInfo.filter(x => x.kind !== 'off').length, tLeave = todayInfo.filter(x => x.kind === 'leave').length,
-        tAbs = todayInfo.filter(x => x.kind === 'absent').length;
-  $('ssTodayTitle').textContent = `Today's staffing · ${fmtDate(parseYMD(today))}` + (sup === ALL ? '' : ` · ${sup}`);
-  $('ssToday').innerHTML =
-    `<div class="summary-box">👥 Scheduled: <span>${tSched}</span></div><div class="summary-box">✅ Working: <span>${tSched - tLeave - tAbs}</span></div>` +
-    `<div class="summary-box">📋 Leave: <span>${tLeave}</span></div><div class="summary-box">🚫 Absenteeism: <span>${tAbs}</span></div>` +
-    `<div class="summary-box">⚫ OFF: <span>${todayInfo.length - tSched}</span></div>`;
 
   /* Needs attention: mirror of the star panels */
   const attn = (title, rows, fmt) => `<div class="panel warn"><h3>${title}</h3><ul class="attn">` + (rows.length
