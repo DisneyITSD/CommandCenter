@@ -644,7 +644,7 @@ body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;background:var(
 @media(prefers-reduced-motion:reduce){.nav-items,.chev{transition:none}}
 
 /* Page header */
-.page-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:30px 36px 18px;margin-bottom:6px;border-bottom:1px solid var(--line);background:var(--surface)}
+.page-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 36px 12px;margin-bottom:6px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:40}   /* stays on screen while scrolling */
 .page-head h1{margin:0;font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
 .page-head .crumb{font-size:13px;color:var(--muted);margin-bottom:4px}.page-head .crumb:empty{display:none}
 .main .tab-panel:first-of-type{padding-top:0}
@@ -1270,9 +1270,6 @@ html[data-theme=dark] #ssMcsTable td.kc-good{background:#12301b!important;color:
 html[data-theme=dark] #ssMcsTable td.kc-mid{background:#3a2a12!important;color:#fdba74}
 html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#fca5a5}
 .ss-full{margin-bottom:6px}
-.ss-refresh{position:fixed;right:24px;bottom:24px;z-index:80;border-radius:999px;padding:11px 20px;font-weight:700;box-shadow:0 8px 22px rgba(0,0,0,.28)}   /* always visible while scrolling the Summary */
-.tab-panel.present .ss-refresh{display:none}
-@media(max-width:700px){.ss-refresh{right:14px;bottom:14px}}
 .ss-full .schedule-container{height:960px;max-height:none}   /* header + at least 20 agent rows (about 43px each) */
 #scoreSumTab > .panel > .schedule-container{height:1040px;max-height:none}   /* current month table: header + at least 20 agent rows (48px each) */
 .ss-tools .msel-panel.tbl-cols{max-height:340px;overflow:auto}
@@ -1729,7 +1726,7 @@ html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#
     </div>
     <select id="ssSupervisor" onchange="buildScoreSummary()"><option>All Supervisors</option></select>
     <input type="text" id="ssSearch" placeholder="🔍 Search Agent..." onkeyup="buildScoreSummary()">
-    <button type="button" class="blue ss-refresh" onclick="refreshAttendanceData(true)" title="Reload the Google Sheet data">↻ Refresh</button>
+    <button type="button" class="blue" onclick="refreshAttendanceData(true)">↻ Refresh</button>
     <button type="button" class="present-btn" onclick="togglePresent('scoreSumTab')" title="Full screen with larger text for the meeting (Esc to exit)">⛶ Full screen</button>
   </div>
   <div id="ssTopWrap" hidden>
