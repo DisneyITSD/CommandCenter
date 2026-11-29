@@ -1207,18 +1207,13 @@ html[data-theme=dark] #dataUpdateNote .du-name{color:#cfdcff}
 .hd-wt{color:var(--blue);font-weight:700;text-transform:none;letter-spacing:0}
 .kpi-outro{margin:8px 0 0;padding-top:9px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;font-style:italic}
 
-/* Scorecard extras: trend arrows, tools row, columns menu, quick agent search */
+/* Scorecard extras: tools row, columns menu, quick agent search */
 .ss-bar{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between}
 .ss-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}
 .ss-tools .msel{display:inline-block}
 .ss-tools .msel-panel{left:auto;right:0;min-width:210px;background:var(--surface,#fff);color:var(--ink,#1f2937)}
 .ss-tools .msel-panel label:hover{background:rgba(30,136,229,.12)}
 .ss-fchip kbd{font:inherit;font-size:11px;padding:0 5px;border:1px solid var(--line,#d1d5db);border-radius:4px;background:rgba(127,127,127,.12)}
-#ssTable{min-width:1480px}
-.ss-tr{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:700;white-space:nowrap;color:var(--muted,#6b7280)}
-.ss-tr.good{color:#15803d}.ss-tr.bad{color:#b91c1c}
-html[data-theme=dark] .ss-tr.good{color:#4ade80}html[data-theme=dark] .ss-tr.bad{color:#f87171}
-.ag-tile .ss-tr{margin-left:0;font-size:11px}
 #ssTable.ss-cols-custom{min-width:0}
 #ssTable.ss-cols-custom th,#ssTable.ss-cols-custom td{width:auto!important;text-align:center!important}
 #ssTable.ss-cols-custom [data-k="name"],#ssTable.ss-cols-custom [data-k="sup"],#ssTable.ss-cols-custom [data-k="flagsN"]{text-align:left!important}
@@ -1747,7 +1742,7 @@ html[data-theme=dark] .mini-big.sc-good{color:#4ade80}html[data-theme=dark] .min
     </div>
   </div>
   <details class="view-more"><summary>ℹ️ About the tables and export</summary>
-    <div class="view-hint">Click a column title to sort; 🚩 on a score means it is below target; the Coaching column lists every measure that is below target. Work Rate, FCR and Misroutes come from the Overall Metric Scorecard.<br>The Current Month Scorecard always shows the current month only, whatever months are ticked.<br>▲▼ show the change since last month (green = better, red = worse; for Misroutes lower is better). ⚙ Columns hides columns you don't use (remembered in this browser). 🔗 Copy link shares this exact view. Press / anywhere to jump to an agent.</div>
+    <div class="view-hint">Click a column title to sort; 🚩 on a score means it is below target; the Coaching column lists every measure that is below target. Work Rate, FCR and Misroutes come from the Overall Metric Scorecard.<br>The Current Month Scorecard always shows the current month only, whatever months are ticked.<br>⚙ Columns hides columns you don't use (remembered in this browser). 🔗 Copy link shares this exact view. Press / anywhere to jump to an agent.</div>
   </details>
 </section>
 
@@ -7227,10 +7222,9 @@ function buildLeaveTrend() {
 function buildSsCurrent(bySup, q, idx, today) {
   const body = $('ssTable').tBodies[0], head = $('ssTable').tHead;
   const cym = today.slice(0, 7), [cy, cm] = cym.split('-').map(Number);
-  const pdt = new Date(cy, cm - 2, 1), py = pdt.getFullYear(), pm = pdt.getMonth() + 1, pym = py + '-' + pad(pm);   // last month, for the trend arrows
   const days = Array.from({ length: new Date(cy, cm, 0).getDate() }, (_, i) => ymd(new Date(cy, cm - 1, i + 1)));
   $('ssAgentsTitle').textContent = 'Current Month Scorecard · ' + ssYmLabel(cym);
-  $('ssCurNote').textContent = `📌 This table always shows the current month (${ssYmLabel(cym)}) only. It does not change with the month filter above; the supervisor filter and search still apply. Click an agent to see their details. ▲▼ show the change since ${ssYmLabel(pym)} (green = better, red = worse).`;
+  $('ssCurNote').textContent = `📌 This table always shows the current month (${ssYmLabel(cym)}) only. It does not change with the month filter above; the supervisor filter and search still apply. Click an agent to see their details.`;
 
   const qaMapFor = ym => {
     const m = new Map();
@@ -7281,22 +7275,11 @@ function buildSsCurrent(bySup, q, idx, today) {
   const misPct = misCol >= 0 && mcsRows.some(r => /%\s*$/.test(String(r[misCol] ?? '').trim()));   // the sheet gives Misroutes as a % rate: the 1.03% target applies
   const numOrNull = (m, k) => m.has(k) ? m.get(k) : null;
 
-  /* Last month's figures, for the trend arrows */
-  const pdays = Array.from({ length: new Date(py, pm, 0).getDate() }, (_, i) => ymd(new Date(py, pm - 1, i + 1)));
-  const prevQa = qaMapFor(pym), prevTot = totalFor(pym), prevMcs = mcsI.month >= 0;   // without a Month column in the sheet, last month can't be told apart
-  const pWr = prevMcs ? mcsMonth('Working Rate', pym) : new Map(), pFcr = prevMcs ? mcsMonth('FCR Count (First Contact Resolution)', pym) : new Map(), pMis = prevMcs ? mcsMonth('Misroutes', pym) : new Map();
-  const prevSorted = [...prevTot.values()].sort((x, y) => y - x);
-  const prevOf = (r, nk) => {
-    const pc = trackerSummary(pdays.map(d => attendanceFor(r, d, today, idx))), tot = prevTot.has(nk) ? prevTot.get(nk) : null;
-    return { att: pc.pct, qa: ssAvg(prevQa.get(nk) || []), wr: numOrNull(pWr, nk), fcr: numOrNull(pFcr, nk), mis: numOrNull(pMis, nk), total: tot, rank: tot == null ? null : prevSorted.indexOf(tot) + 1 };
-  };
-
   const data = bySup.filter(r => !q || up(r.Name).includes(q)).map(r => {
     const info = days.map(d => attendanceFor(r, d, today, idx)), c = trackerSummary(info);
     const qs = qaBy.get(normName(r.Name)) || [], total = totalBy.has(normName(r.Name)) ? totalBy.get(normName(r.Name)) : null;
     const nk = normName(r.Name);
     const a = { name: r.Name, sup: r.Supervisor || 'Unassigned', att: c.pct, qa: ssAvg(qs), audits: qs.length, wr: numOrNull(wrBy, nk), fcr: numOrNull(fcrBy, nk), mis: numOrNull(misBy, nk), total, rank: rankOf(total), low: [], info };
-    a.prev = prevOf(r, nk);
     if (a.att != null && a.att < 95) a.low.push('Attendance');
     if (a.qa != null && a.qa < 95) a.low.push('QA');
     if (a.wr != null && a.wr < 75) a.low.push('Work Rate');
@@ -7309,7 +7292,7 @@ function buildSsCurrent(bySup, q, idx, today) {
   });
 
   ssAgents = new Map(data.map(a => [a.name, a]));
-  ssCtx = { cym, pym, days, today, misPct, ranked: sorted.length };
+  ssCtx = { cym, days, today, misPct, ranked: sorted.length };
   if (!$('agDrawer').hidden && !ssAgents.has(agDrawerName)) agDrawerClose();
   const stCount = k => k === '' ? data.length : k === 'flag' ? data.filter(a => a.flagsN).length : data.filter(a => ssStatusOf(a) === k).length;
   $('ssFilterBar').innerHTML = '<span class="ss-filter-lbl">Show:</span>' + SS_FILTERS.map(([k, t]) => `<button type="button" class="ss-fchip${ssFlt === k ? ' on' : ''}" onclick="ssSetFlt('${k}')" title="${SS_FILTER_TIP[k]}" aria-pressed="${ssFlt === k}">${t}<b>${stCount(k)}</b></button>`).join('');
@@ -7328,13 +7311,13 @@ function buildSsCurrent(bySup, q, idx, today) {
   });
   body.innerHTML = shown.length ? shown.map(a => `<tr class="ss-row ${supClass(a.sup)}" data-n="${esc(a.name)}" tabindex="0" style="${supStyle(a.sup)}">
     <td data-k="name" title="Click to see this agent's details">${esc(a.name)}</td><td data-k="sup">${esc(a.sup)}</td>
-    <td data-k="att" class="${ssAttBand(a.att).trim()}" title="Hours worked / hours expected">${ssFmt(a.att)}${a.att != null && a.att < 95 ? ssFlag : ''}${ssDelta(a, 'att', true, 1)}</td>
-    <td data-k="qa" class="${qaBand(a.qa).trim()}" title="${QA_TIP}">${ssFmt(a.qa)}${a.qa != null && a.qa < 95 ? ssFlag : ''}${ssDelta(a, 'qa', true, 1)}</td>
-    <td data-k="wr" class="${ssWrBand(a.wr).trim()}" title="Green: >=75% | Amber: 70-74.9% | Red: below 70%">${ssFmt(a.wr)}${a.wr != null && a.wr < 75 ? ssFlag : ''}${ssDelta(a, 'wr', true, 1)}</td>
-    <td data-k="fcr" class="${ssFcrBand(a.fcr).trim()}" title="Green: >=82% | Amber: 60-81.9% | Red: below 60%">${ssFmt(a.fcr)}${a.fcr != null && a.fcr < 82 ? ssFlag : ''}${ssDelta(a, 'fcr', true, 1)}</td>
-    <td data-k="mis" class="${misPct ? ssMrrBand(a.mis).trim() : ''}" title="${misPct ? 'The lower the better. Green: below 1.03% | Amber: 1.03-1.99% | Red: 2% or more' : 'Misroutes this month (Overall Metric Scorecard). The lower the better.'}">${a.mis == null ? '—' : misPct ? ssFmt(a.mis, 2) : (Number.isInteger(a.mis) ? a.mis : +a.mis.toFixed(2))}${misPct && a.mis != null && a.mis >= 1.03 ? ssFlag : ''}${ssDelta(a, 'mis', false, 2)}</td>
-    <td data-k="total" class="${ssTotBand(a.total).trim()}" title="Green: >=85 pts | Amber: 60-84 pts | Red: <60 pts">${ssFmt(a.total, 1, '')}${ssDelta(a, 'total', true, 1)}</td>
-    <td data-k="rank">${a.rank ? `${a.rank} <small>of ${sorted.length}</small>` : '—'}${ssRankDelta(a)}</td>
+    <td data-k="att" class="${ssAttBand(a.att).trim()}" title="Hours worked / hours expected">${ssFmt(a.att)}${a.att != null && a.att < 95 ? ssFlag : ''}</td>
+    <td data-k="qa" class="${qaBand(a.qa).trim()}" title="${QA_TIP}">${ssFmt(a.qa)}${a.qa != null && a.qa < 95 ? ssFlag : ''}</td>
+    <td data-k="wr" class="${ssWrBand(a.wr).trim()}" title="Green: >=75% | Amber: 70-74.9% | Red: below 70%">${ssFmt(a.wr)}${a.wr != null && a.wr < 75 ? ssFlag : ''}</td>
+    <td data-k="fcr" class="${ssFcrBand(a.fcr).trim()}" title="Green: >=82% | Amber: 60-81.9% | Red: below 60%">${ssFmt(a.fcr)}${a.fcr != null && a.fcr < 82 ? ssFlag : ''}</td>
+    <td data-k="mis" class="${misPct ? ssMrrBand(a.mis).trim() : ''}" title="${misPct ? 'The lower the better. Green: below 1.03% | Amber: 1.03-1.99% | Red: 2% or more' : 'Misroutes this month (Overall Metric Scorecard). The lower the better.'}">${a.mis == null ? '—' : misPct ? ssFmt(a.mis, 2) : (Number.isInteger(a.mis) ? a.mis : +a.mis.toFixed(2))}${misPct && a.mis != null && a.mis >= 1.03 ? ssFlag : ''}</td>
+    <td data-k="total" class="${ssTotBand(a.total).trim()}" title="Green: >=85 pts | Amber: 60-84 pts | Red: <60 pts">${ssFmt(a.total, 1, '')}</td>
+    <td data-k="rank">${a.rank ? `${a.rank} <small>of ${sorted.length}</small>` : '—'}</td>
     <td data-k="flagsN" title="${a.flagsN ? 'Below target on: ' + a.low.join(', ') : 'On target'}">${a.flagsN >= 1 ? `<span class="flag-chip${a.flagRed ? ' red' : ''}">${a.flagRed ? '● ' : ''}🚩 ${a.low.join(' + ')}</span>` : '<span style="color:var(--muted)">—</span>'}</td></tr>`).join('')
     : `<tr><td colspan="10" style="text-align:left">${ssFlt ? 'No agents match this filter' : 'No agents found'}</td></tr>`;
   body.onclick = e => { const tr = e.target.closest('tr[data-n]'); if (tr) ssOpenAgent(tr.dataset.n); };
@@ -7373,8 +7356,8 @@ function ssOpenAgent(name) {
   const tiles = AG_MEASURES.map(m => {
     const g = agGap(a, m);
     const goal = m.k === 'mis' ? (C.misPct ? `Target: below ${m.green}%` : 'The lower the better') : `Target: ${m.green}% or more`;
-    return `<div class="ag-tile ${g ? m.band(a[m.k]).trim() : ''}"><small>${m.icon} ${m.label}</small><b>${agVal(a, m)}${g && g.below ? ' 🚩' : ''}</b><em>${goal}${ssBr(ssDelta(a, m.k, m.hi, m.k === 'mis' ? 2 : 1, true))}</em></div>`;
-  }).join('') + `<div class="ag-tile ${ssTotBand(a.total).trim()}"><small>🏆 Stack Rank</small><b>${ssFmt(a.total, 1, ' pts')}</b><em>${a.rank ? `# ${a.rank} of ${C.ranked}` : 'Not ranked yet'} · 85 pts = on target${ssBr(ssDelta(a, 'total', true, 1, true))}${ssBr(ssRankDelta(a, true))}</em></div>`;
+    return `<div class="ag-tile ${g ? m.band(a[m.k]).trim() : ''}"><small>${m.icon} ${m.label}</small><b>${agVal(a, m)}${g && g.below ? ' 🚩' : ''}</b><em>${goal}</em></div>`;
+  }).join('') + `<div class="ag-tile ${ssTotBand(a.total).trim()}"><small>🏆 Stack Rank</small><b>${ssFmt(a.total, 1, ' pts')}</b><em>${a.rank ? `# ${a.rank} of ${C.ranked}` : 'Not ranked yet'} · 85 pts = on target</em></div>`;
   const gaps = AG_MEASURES.map(m => ({ m, g: agGap(a, m) })).filter(x => x.g && x.g.below).sort((p, q) => q.g.red - p.g.red);
   const focus = gaps.length
     ? gaps.map(x => `<li class="${x.g.red ? 'red' : ''}"><b>${x.m.label}</b> ${agVal(a, x.m)} · ${x.g.text}</li>`).join('')
@@ -7420,26 +7403,6 @@ function agCopy() {
   (navigator.clipboard ? navigator.clipboard.writeText(lines.join('\n')) : Promise.reject()).then(() => toast('Summary copied'), () => toast('Could not copy'));
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('agDrawer').hidden) agDrawerClose(); });
-
-/* ===== Trend arrows: change since last month ===== */
-const ssBr = h => h ? '<br>' + h : '';
-/* hi = true when a higher number is better (false for Misroutes). The arrow shows the direction of the number; the colour shows good / bad. */
-function ssDelta(a, k, hi, d, lbl) {
-  const v = a[k], p = a.prev && a.prev[k];
-  if (v == null || p == null) return '';
-  const diff = v - p, r = +Math.abs(diff).toFixed(d), pl = ssMonShort(ssCtx.pym), after = lbl ? ' vs ' + pl : '';
-  const f = x => k === 'total' ? x.toFixed(1) + ' pts' : k === 'mis' && !ssCtx.misPct ? String(+x.toFixed(2)) : x.toFixed(k === 'mis' ? 2 : 1) + '%';
-  if (r === 0) return `<span class="ss-tr" title="No change since ${ssYmLabel(ssCtx.pym)} (${f(p)})">–${after}</span>`;
-  const up = diff > 0, good = hi ? up : !up;
-  return `<span class="ss-tr ${good ? 'good' : 'bad'}" title="${ssYmLabel(ssCtx.pym)}: ${f(p)} → now: ${f(v)}">${up ? '▲' : '▼'} ${r}${after}</span>`;
-}
-function ssRankDelta(a, lbl) {
-  const p = a.prev && a.prev.rank;
-  if (!a.rank || !p) return '';
-  const diff = p - a.rank, after = lbl ? ' vs ' + ssMonShort(ssCtx.pym) : '';   // positive = moved up the ranking
-  if (!diff) return `<span class="ss-tr" title="Same rank as in ${ssYmLabel(ssCtx.pym)} (# ${p})">–${after}</span>`;
-  return `<span class="ss-tr ${diff > 0 ? 'good' : 'bad'}" title="Rank in ${ssYmLabel(ssCtx.pym)}: # ${p} → now: # ${a.rank}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)}${after}</span>`;
-}
 
 /* ===== Remembered view: Phone/Chat, supervisor, months, status filter, search and sorting live in the URL (?team=Chat&sup=...&m=2026-10) =====
    The tab itself stays in the #hash, so a refresh or a shared link opens the same page with the same filters. */
