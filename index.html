@@ -1219,7 +1219,7 @@ html[data-theme=dark] #dataUpdateNote .du-name{color:#cfdcff}
 <aside class="side">
   <div class="brand" title="One Team. One Goal. Endless Magic.">
     <img src="logo.gif" class="logo" alt="Logo" onerror="this.style.display='none'">
-    <div><div class="title">DITSC L1 English</div><div class="subtitle">Phone</div></div>
+    <div><div class="title">DITSC L1 English</div><div class="subtitle" id="teamSubtitle">Phone</div></div>
   </div>
   <nav class="tabs" aria-label="Main">
     <div class="nav-group" data-group="Overview">
@@ -1696,7 +1696,7 @@ html[data-theme=dark] #dataUpdateNote .du-name{color:#cfdcff}
     <a class="meet-link" href="#qaTab" data-tab="qaTab">✅ Open Quality Assurance →</a>
   </div></div>
   <details class="view-more"><summary>ℹ️ About the tables and export</summary>
-    <div class="view-hint">Click a column title to sort; 🚩 marks agents below target on 2+ measures.<br>The Current Month Scorecard always shows the current month only, whatever months are ticked.</div>
+    <div class="view-hint">Click a column title to sort; 🚩 marks agents below target on both Attendance and QA.<br>The Current Month Scorecard always shows the current month only, whatever months are ticked.</div>
   </details>
 </section>
 
@@ -2602,6 +2602,8 @@ function initSkillCols() {
 function syncTeamButtons() {
   document.querySelectorAll('.team-seg button').forEach(b => { const on = b.dataset.team === curTeam; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   const l = $('teamLbl'); if (l) l.textContent = TEAM_LABEL[curTeam] || '';
+  const st = $('teamSubtitle'); if (st) st.textContent = curTeam;
+  document.title = 'DITSC L1 English - ' + curTeam + ' Dashboard';
 }
 function setTeam(t) {
   if (t === curTeam) return;
@@ -2759,6 +2761,8 @@ function misRowsHtml(rows) {
       <td>${esc(x.supervisor) || '—'}</td>
     </tr>`).join('') : `<tr><td colspan="8">${esc(loadErrors.misroutes || 'No misroutes found')}</td></tr>`;
 }
+/* Misroutes follow the Phone / Chat switch: the agent's team comes from the roster, else the Skill column of the other tabs, else Phone */
+const misInTeam = n => curTeam === 'All' || (teamIdx.get(misNorm(n)) || tabSkill().get(misNorm(n)) || 'Phone') === curTeam;
 function misSupMap() {
   const m = new Map();
   [...(typeof RAW !== 'undefined' && RAW.ph || phData), ...(typeof RAW !== 'undefined' && RAW.est || estData)].forEach(r => { if (r.Name && r.Supervisor) m.set(normName(r.Name), r.Supervisor); });
@@ -2774,7 +2778,7 @@ function buildMisroutes() {
   const sup = misFillSup(), R = perRecRange('misPer'), q = up($('misSearch').value);
   const bySup = misSupMap();
   const rows = misrouteRows.map(x => ({ ...x, supervisor: bySup.get(misNorm(x.agent)) || '' }))
-    .filter(x => (sup === ALL || x.supervisor === sup) && perInRange(x.date, R) && (!q || up(x.agent).includes(q) || up(x.incident).includes(q)))
+    .filter(x => misInTeam(x.agent) && (sup === ALL || x.supervisor === sup) && perInRange(x.date, R) && (!q || up(x.agent).includes(q) || up(x.incident).includes(q)))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.agent.localeCompare(b.agent));
   $('misTable').tBodies[0].innerHTML = misRowsHtml(rows);
   $('misCount').textContent = rows.length;
@@ -3308,6 +3312,7 @@ function buildWeekHeatmap() {
   const days = weekHeatmapData(monday);
   const all = days.flatMap(x => x.counts), colour = heatScale(all);
   const sorted = [...all].sort((p, q) => p - q), min = sorted[0], max = sorted[sorted.length - 1], mid = heatMid(sorted);
+  const fmt = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), sunday = days[6].d;
 
   const head = days.map(x => {
     const sel = x.ds === date;
@@ -4668,7 +4673,7 @@ const PERP_DATES = {
   pto: () => perDm(ptoList, r => normalizeDate(r['EST Date'])),
   calledOff: () => perDm(calledOffList, r => normalizeDate(r['EST Date'])),
   late: () => perDm(lateRows(), x => x.date),
-  mis: () => perDm(misrouteRows, x => x.date),
+  mis: () => perDm(misrouteRows.filter(x => misInTeam(x.agent)), x => x.date),
   lbprr: () => perDm(lbprrRows(), x => x.date),
   lvp: () => [...perDm(ptoList, r => normalizeDate(r['EST Date'])), ...perDm(calledOffList, r => normalizeDate(r['EST Date']))],
   trk: () => [...loliIdx.values()].flatMap(a => a.map(x => x.date)),
@@ -7354,9 +7359,8 @@ function buildSsCurrent(bySup, q, idx, today) {
     const a = { name: r.Name, sup: r.Supervisor || 'Unassigned', att: c.pct, qa: ssAvg(qs), audits: qs.length, total, rank: rankOf(total), low: [] };
     if (a.att != null && a.att < 95) a.low.push('Attendance');
     if (a.qa != null && a.qa < 95) a.low.push('QA');
-    if (a.total != null && a.total < 85) a.low.push('Stack Ranking');
     a.flagsN = a.low.length;
-    a.flagRed = ((a.att != null && a.att < 91) + (a.qa != null && a.qa < 85) + (a.total != null && a.total < 60)) >= 2;
+    a.flagRed = ((a.att != null && a.att < 91) + (a.qa != null && a.qa < 85)) >= 2;
     return a;
   });
 
@@ -7399,7 +7403,7 @@ function buildScoreSummary() {
     '<span class="trk-chip info" title="Green >=95% | Amber 91-94.9% | Red below 91%">Attendance: 95% / 91%</span>' +
     '<span class="trk-chip info" title="Green >=95% | Amber 85-94.9% | Red below 85%">QA: 95% / 85%</span>' +
     '<span class="trk-chip info" title="Green >=85 pts | Amber 60-84 pts | Red below 60 pts">Stack Ranking total: 85 / 60 pts</span>' +
-    '<span class="trk-chip info" title="Coaching flag: below the green target on 2 or more of Attendance (95%), QA (95%) and Stack Ranking (85 pts). Red = 2 or more are in the red band.">🚩 Coaching: below target on 2+ measures</span>';
+    '<span class="trk-chip info" title="Coaching flag: below the green target on both Attendance (95%) and QA (95%). Red = both are in the red band.">🚩 Coaching: below target on Attendance + QA</span>';
   if (!ym || !estData.length) {
     head.innerHTML = '';
     body.innerHTML = '<tr><td>Pick a month (schedule data must be loaded)</td></tr>';
@@ -7505,14 +7509,13 @@ function buildScoreSummary() {
     star('📊 Best attendance', data.filter(a => a.att != null).map(a => ({ ...a, hw: a.c.hoursWorked })), 'att', 'hw', a => ssFmt(a.att)) +
     star('🏆 Highest Stack Ranking total', data.filter(a => a.total != null), 'total', null, a => ssFmt(a.total, 1, ' pts'));
 
-  /* Coaching flags: below the green target on 2+ measures (Attendance 95%, QA 95%, Stack Ranking 85 pts) */
+  /* Coaching flags: below the green target on Attendance (95%) and QA (95%) - Stack Ranking is not part of coaching */
   data.forEach(a => {
     a.low = [];
     if (a.att != null && a.att < 95) a.low.push('Attendance');
     if (a.qa != null && a.qa < 95) a.low.push('QA');
-    if (a.total != null && a.total < 85) a.low.push('Stack Ranking');
     a.flagsN = a.low.length;
-    a.flagRed = ((a.att != null && a.att < 91) + (a.qa != null && a.qa < 85) + (a.total != null && a.total < 60)) >= 2;
+    a.flagRed = ((a.att != null && a.att < 91) + (a.qa != null && a.qa < 85)) >= 2;
   });
   const medalOf = new Map(top3.map((a, n) => [a.name, medals[n][0]]));
 
