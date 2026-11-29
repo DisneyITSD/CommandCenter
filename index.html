@@ -1270,7 +1270,9 @@ html[data-theme=dark] #ssMcsTable td.kc-good{background:#12301b!important;color:
 html[data-theme=dark] #ssMcsTable td.kc-mid{background:#3a2a12!important;color:#fdba74}
 html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#fca5a5}
 .ss-full{margin-bottom:6px}
-.ss-full .schedule-container{height:min(560px,calc(100vh - 200px))}
+.ss-full .schedule-container{height:960px;max-height:none}   /* header + at least 20 agent rows (about 43px each) */
+#scoreSumTab > .panel > .schedule-container{height:1040px;max-height:none}   /* current month table: header + at least 20 agent rows (48px each) */
+.ss-tools .msel-panel.tbl-cols{max-height:340px;overflow:auto}
 .ss-full th{cursor:pointer}
 .sum-h .sum-link{margin-left:auto;font-size:12px;font-weight:600;padding:3px 12px;border:1px solid var(--line,#d1d5db);border-radius:999px;background:transparent;color:var(--blue,#1e88e5);cursor:pointer}
 .sum-h .sum-link:hover{background:rgba(30,136,229,.12)}
@@ -1763,14 +1765,17 @@ html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#
   <div id="ssFullWrap" hidden>
     <h3 class="sum-h">Quality Assurance <button type="button" class="sum-link" onclick="ssGoTab('qaTab')">Open page →</button></h3>
     <div class="daily-summary" id="ssQaMeta"></div>
+    <div class="ss-tools"><div class="msel" id="ssQaTableColWrap"><button type="button" class="ss-fchip" id="ssQaTableColBtn" aria-haspopup="true">⚙ Columns ▾</button><div class="msel-panel tbl-cols" id="ssQaTableColPanel" hidden></div></div></div>
     <div class="panel ss-full"><div class="schedule-container"><table id="ssQaTable"><thead></thead><tbody></tbody></table></div></div>
 
     <h3 class="sum-h">Metric Scorecard <button type="button" class="sum-link" onclick="ssGoTab('mcsTab')">Open page →</button></h3>
     <div class="daily-summary" id="ssMcsMeta"></div>
+    <div class="ss-tools"><div class="msel" id="ssMcsTableColWrap"><button type="button" class="ss-fchip" id="ssMcsTableColBtn" aria-haspopup="true">⚙ Columns ▾</button><div class="msel-panel tbl-cols" id="ssMcsTableColPanel" hidden></div></div></div>
     <div class="panel ss-full"><div class="schedule-container"><table id="ssMcsTable"><thead></thead><tbody></tbody></table></div></div>
 
     <h3 class="sum-h">Stack Ranking <button type="button" class="sum-link" onclick="ssGoTab('metricTab')">Open page →</button></h3>
     <div class="daily-summary" id="ssMetricMeta"></div>
+    <div class="ss-tools"><div class="msel" id="ssMetricTableColWrap"><button type="button" class="ss-fchip" id="ssMetricTableColBtn" aria-haspopup="true">⚙ Columns ▾</button><div class="msel-panel tbl-cols" id="ssMetricTableColPanel" hidden></div></div></div>
     <div class="panel ss-full"><div class="schedule-container"><table id="ssMetricTable"><thead></thead><tbody></tbody></table></div></div>
   </div>
   <details class="view-more"><summary>ℹ️ About the tables and export</summary>
@@ -7505,6 +7510,52 @@ function ssApplyCols() {
     if (resort) buildScoreSummary();
   });
   ssColsRender(); ssApplyCols();
+})();
+
+/* ===== Show / hide columns on the Quality Assurance, Metric Scorecard and Stack Ranking tables (Summary tab) =====
+   Columns are remembered per table in this browser, by column title; the first (agent) column always stays. */
+const SS_TBL_KEY = 'ditsc_ss_tblcols', SS_TBL_IDS = ['ssQaTable', 'ssMcsTable', 'ssMetricTable'];
+let ssTblHidden = {};
+try { ssTblHidden = JSON.parse(localStorage.getItem(SS_TBL_KEY) || '{}') || {}; } catch (e) { ssTblHidden = {}; }
+const ssThLabel = th => { const c = th.cloneNode(true); c.querySelectorAll('small').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+const ssTblPanelKey = {};
+function ssTblApply(id) {
+  const t = $(id); if (!t || !t.tHead || !t.tHead.rows[0]) return;
+  const heads = [...t.tHead.rows[0].cells], labels = heads.map(ssThLabel), hid = new Set(ssTblHidden[id] || []);
+  const btn = $(id + 'ColBtn'), panel = $(id + 'ColPanel');
+  const opts = labels.map((l, i) => ({ l, i })).filter(o => o.i > 0 && o.l);
+  const shown = opts.filter(o => !hid.has(o.l)).length;
+  if (btn) btn.innerHTML = '⚙ Columns' + (shown < opts.length ? ` <b>${shown + 1}/${opts.length + 1}</b>` : '') + ' ▾';
+  const key = labels.join('|') + '#' + [...hid].join('|');
+  if (panel && ssTblPanelKey[id] !== key) {
+    ssTblPanelKey[id] = key;
+    panel.innerHTML = `<label class="ytd"><input type="checkbox" data-all ${shown === opts.length ? 'checked' : ''}> Show all columns</label>` +
+      opts.map(o => `<label><input type="checkbox" data-col="${esc(o.l)}" ${hid.has(o.l) ? '' : 'checked'}> ${esc(o.l)}</label>`).join('');
+  }
+  [...t.tHead.rows, ...t.tBodies[0].rows].forEach(tr => {
+    if (tr.cells.length !== heads.length) return;                       // "No agents found" rows
+    [...tr.cells].forEach((c, i) => { c.style.display = (i > 0 && labels[i] && hid.has(labels[i])) ? 'none' : ''; });
+  });
+}
+(function ssTblColsInit() {
+  const mo = new MutationObserver(recs => { const ids = new Set(recs.map(r => r.target.closest('table').id)); ids.forEach(ssTblApply); });
+  SS_TBL_IDS.forEach(id => {
+    const t = $(id), btn = $(id + 'ColBtn'), panel = $(id + 'ColPanel'), wrap = $(id + 'ColWrap');
+    if (!t || !btn) return;
+    mo.observe(t.tHead, { childList: true }); mo.observe(t.tBodies[0], { childList: true });
+    btn.addEventListener('click', e => { e.stopPropagation(); const was = panel.hidden; SS_TBL_IDS.forEach(x => { $(x + 'ColPanel').hidden = true; }); panel.hidden = !was; });
+    wrap.addEventListener('click', e => e.stopPropagation());
+    panel.addEventListener('change', e => {
+      const c = e.target; let cur = new Set(ssTblHidden[id] || []);
+      if (c.dataset.all !== undefined) cur = new Set();
+      else if (c.dataset.col != null) c.checked ? cur.delete(c.dataset.col) : cur.add(c.dataset.col);
+      ssTblHidden[id] = [...cur];
+      try { localStorage.setItem(SS_TBL_KEY, JSON.stringify(ssTblHidden)); } catch (err) {}
+      ssTblApply(id);
+    });
+    ssTblApply(id);
+  });
+  document.addEventListener('click', () => SS_TBL_IDS.forEach(id => { const p = $(id + 'ColPanel'); if (p) p.hidden = true; }));
 })();
 
 /* ===== Quick agent search: press / anywhere, type a name, Enter opens that agent's panel ===== */
