@@ -1823,7 +1823,7 @@ html[data-theme=dark] #arTable td.sc-low{background:#3b1519;color:#fca5a5}
   <div id="arWarn" class="note red" hidden></div>
   <div class="panel ss-full"><div class="schedule-container"><table id="arTable"><thead></thead><tbody></tbody></table></div></div>
   <details class="view-more"><summary>ℹ️ How the points are computed</summary>
-    <div class="view-hint">Each agent's value is turned into points with these bands (the highest band that the value reaches). All five are proportional, as in the Excel: Attendance MIN(att ÷ 95%, 1) × 35, Quality MIN(QA ÷ 95%, 1) × 25, FCR MIN(FCR ÷ 82%, 1) × 10, Work Rate MIN(WR ÷ 75%, 1) × 25, Misroute MAX(0, 1 − rate ÷ 5) × 5. Total = 100 points. Points are rounded to 2 decimals.</div>
+    <div class="view-hint">Each agent's value is turned into points with these bands (the highest band that the value reaches). All five are proportional, as in the Excel: Attendance MIN(att ÷ 95%, 1) × 35, Quality MIN(QA ÷ 95%, 1) × 25, FCR MIN(FCR ÷ 82%, 1) × 10, Work Rate MIN(WR ÷ 75%, 1) × 25, Misroute MAX(0, 1 − rate ÷ 5) × 5, where the rate = misroutes ÷ tickets opened × 100. Total = 100 points. Points are not rounded: they are shown exactly as calculated.</div>
     <div class="ar-bands">
       <table><thead><tr><th colspan="2">Attendance (35)</th></tr></thead><tbody>
         <tr><td>35</td><td>≥ 95%</td></tr><tr><td colspan="2">below 95%: attendance ÷ 95% × 35</td></tr></tbody></table>
@@ -1832,11 +1832,11 @@ html[data-theme=dark] #arTable td.sc-low{background:#3b1519;color:#fca5a5}
       <table><thead><tr><th colspan="2">FCR (10)</th></tr></thead><tbody>
         <tr><td>10</td><td>≥ 82%</td></tr><tr><td colspan="2">below 82%: FCR ÷ 82% × 10</td></tr></tbody></table>
       <table><thead><tr><th colspan="2">Misroute Rate (5)</th></tr></thead><tbody>
-        <tr><td>5</td><td>0%</td></tr><tr><td colspan="2">(1 − rate ÷ 5%) × 5, so 5% or more = 0</td></tr></tbody></table>
+        <tr><td>5</td><td>0%</td></tr><tr><td colspan="2">(1 − rate ÷ 5%) × 5, so 5% or more = 0<br>rate = misroutes ÷ tickets opened</td></tr></tbody></table>
       <table><thead><tr><th colspan="2">Work Rate (25)</th></tr></thead><tbody>
         <tr><td id="arWrTop">25</td><td>≥ 75%</td></tr><tr><td colspan="2">below 75%: Work Rate ÷ 75% × 25</td></tr></tbody></table>
     </div>
-    <div class="view-hint">An agent is only ranked when all five measures have data; agents missing one are shown with a ⚠ and a partial total. For months with no schedule data (before the dashboard had it), Attendance points are taken straight from the Attendance column of the Stack Ranking tab (marked "from sheet"). With several months ticked, the percentages are taken over all the ticked months together (attendance = hours worked / hours expected; QA = average of all audits; the other three = average of the monthly figures).</div>
+    <div class="view-hint">An agent is only ranked when all five measures have data; agents missing one are shown with a ⚠ and a partial total. For months with no schedule data (before the dashboard had it), Attendance points are taken straight from the Attendance column of the Stack Ranking tab (marked "from sheet"). With several months ticked, the points are worked out for each month and then averaged (like the Year to date of the Stack Ranking tab); hover a score to see its points per month. The percentage shown under each score is the figure over all the ticked months together.</div>
   </details>
 </section>
 
@@ -8000,15 +8000,19 @@ function buildScoreSummary() {
    Attendance 35 | Call & Ticket Quality 25 | FCR 10 | Work Rate 25 | Misroute Rate 5 = 100
    ===================================================================== */
 const AR_MAX = { att: 35, qa: 25, fcr: 10, wr: 25, mis: 5 };
+/* Misroutes in the Overall Metric Scorecard is a COUNT: Misroute Rate % = misroutes / base x 100.
+   Base column: 'Tickets Opened' or 'Calls Handled' - change here if the Excel uses the other one */
+const AR_MIS_BASE = 'Tickets Opened';
 const AR_WR_TOP = 25;   // points for Work Rate >= 75% (the Excel screenshot shows 15, which would make the scorecard add up to 90, so 25 is used - change here if that is wrong)
+const fmtPts = v => String(+(+v).toFixed(10));   // points are shown exactly as calculated (only floating-point noise is trimmed)
 const arR = (v, d) => { const k = Math.pow(10, d); return Math.round(v * k) / k; };
 /* Attendance is proportional, like the Excel: MIN(attendance / 95%, 1) x 35 (95% or more = full 35 pts) */
 const AR_ATT_TARGET = 95;
-const arPtsAtt = v => { if (v == null) return null; return arR(Math.max(0, Math.min(v / AR_ATT_TARGET, 1)) * AR_MAX.att, 2); };
-const arPtsQa  = v => v == null ? null : arR(Math.max(0, Math.min(v / 95, 1)) * AR_MAX.qa, 2);      // MIN(QA / 95%, 1) x 25
-const arPtsFcr = v => v == null ? null : arR(Math.max(0, Math.min(v / 82, 1)) * AR_MAX.fcr, 2);     // MIN(FCR / 82%, 1) x 10
-const arPtsWr  = v => v == null ? null : arR(Math.max(0, Math.min(v / 75, 1)) * AR_WR_TOP, 2);      // MIN(Work Rate / 75%, 1) x 25
-const arPtsMis = v => v == null ? null : arR(Math.max(0, 1 - v / 5) * AR_MAX.mis, 2);               // MAX(0, 1 - Misroute rate / 5) x 5 (rate in %, so 5% or more = 0 pts)
+const arPtsAtt = v => { if (v == null) return null; return Math.max(0, Math.min(v / AR_ATT_TARGET, 1)) * AR_MAX.att; };
+const arPtsQa  = v => v == null ? null : Math.max(0, Math.min(v / 95, 1)) * AR_MAX.qa;      // MIN(QA / 95%, 1) x 25
+const arPtsFcr = v => v == null ? null : Math.max(0, Math.min(v / 82, 1)) * AR_MAX.fcr;     // MIN(FCR / 82%, 1) x 10
+const arPtsWr  = v => v == null ? null : Math.max(0, Math.min(v / 75, 1)) * AR_WR_TOP;      // MIN(Work Rate / 75%, 1) x 25
+const arPtsMis = v => v == null ? null : Math.max(0, 1 - v / 5) * AR_MAX.mis;               // MAX(0, 1 - Misroute rate / 5) x 5 (rate in %, so 5% or more = 0 pts)
 const AR_COLS = [['att', 'Attendance', arPtsAtt, 2], ['qa', 'Call &amp; Ticket Quality', arPtsQa, 2], ['fcr', 'FCR', arPtsFcr, 2], ['mis', 'Misroute Rate', arPtsMis, 3], ['wr', 'Work Rate', arPtsWr, 2]];   // same order as the Google Sheet columns
 
 let arSel = new Set(), arSelInit = false, arWired = false, arMonths = [], arRows = [], arSort = { col: 'total', asc: false }, arLabel = '';
@@ -8057,55 +8061,90 @@ function buildAutoRank() {
     $('arMeta').innerHTML = ''; $('arRange').textContent = ''; $('arWarn').hidden = true; arRows = [];
     return;
   }
-  const days = selYms.flatMap(t => { const [yy, mm] = t.split('-').map(Number); return Array.from({ length: new Date(yy, mm, 0).getDate() }, (_, i) => ymd(new Date(yy, mm - 1, i + 1))); });
   const today = ymd(estNow());
   const idx = { pto: indexRecords(ptoList), att: indexAttendance(calledOffList, attTimeList) };
-
-  /* QA: every audit whose call date falls in a ticked month */
-  const qaBy = new Map();
-  qaList.forEach(x => {
-    if (!arSel.has(normalizeDate(x.CallDate).slice(0, 7))) return;
-    const sc = qaPct(x.Score), k = normName(x['Analyst Name']);
-    if (sc == null) return;
-    if (!qaBy.has(k)) qaBy.set(k, []);
-    qaBy.get(k).push(sc);
-  });
-
-  /* FCR, Work Rate, Misroutes: Overall Metric Scorecard tab, averaged over the ticked months */
   const mKeys = mcsHeads.map(mcsKey), missingCols = [];
-  const mcsBy = (name, label) => {
-    const col = agsumFindCol(name, mKeys), by = new Map();
-    if (col < 0 || mcsI.agent < 0) { missingCols.push(label); return by; }
-    const lists = new Map();
-    mcsRows.filter(r => mcsI.month < 0 || selYms.some(t => ssMonthMatches(r[mcsI.month], t))).forEach(r => {
-      const v = metricVal(r[col]); if (typeof v !== 'number') return;
-      const k = normName(r[mcsI.agent]); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(v);
-    });
-    lists.forEach((l, k) => by.set(k, l.reduce((a, b) => a + b, 0) / l.length));
-    return by;
-  };
-  const wrBy = mcsBy('Working Rate', 'Work Rate'), fcrBy = mcsBy('FCR Count (First Contact Resolution)', 'FCR'), misBy = mcsBy('Misroutes', 'Misroutes');
-  const pick = (m, k) => m.has(k) ? m.get(k) : null;
+  const addMissing = t => { if (!missingCols.includes(t)) missingCols.push(t); };
 
-  /* Months with no schedule data (before the dashboard had it): Attendance POINTS come from the Attendance column of the Stack Ranking ("metric scorecard") tab */
-  const mAttCol = metricHeads.findIndex(h => h.toLowerCase().trim() === 'attendance'), attSheetBy = new Map();
-  if (mAttCol >= 0 && metricIdx.agent >= 0) {
-    const lists = new Map();
-    metricRows.filter(r => metricIdx.month < 0 || selYms.some(t => ssMonthMatches(r[metricIdx.month], t))).forEach(r => {
-      const v = metricVal(r[mAttCol]); if (typeof v !== 'number' || v < 0 || v > AR_MAX.att) return;
-      const k = normName(r[metricIdx.agent]); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(v);
+  /* The measures for a set of months: returns a function (agent) -> { v: values, attSheet, misN, misB } */
+  const arValues = yms => {
+    const days = yms.flatMap(t => { const [yy, mm] = t.split('-').map(Number); return Array.from({ length: new Date(yy, mm, 0).getDate() }, (_, i) => ymd(new Date(yy, mm - 1, i + 1))); });
+
+    /* QA: every audit whose call date falls in these months */
+    const qaBy = new Map();
+    qaList.forEach(x => {
+      if (!yms.includes(normalizeDate(x.CallDate).slice(0, 7))) return;
+      const sc = qaPct(x.Score), k = normName(x['Analyst Name']);
+      if (sc == null) return;
+      if (!qaBy.has(k)) qaBy.set(k, []);
+      qaBy.get(k).push(sc);
     });
-    lists.forEach((l, k) => attSheetBy.set(k, l.reduce((a, b) => a + b, 0) / l.length));
-  }
+
+    /* FCR, Work Rate, Misroutes: Overall Metric Scorecard tab, averaged over these months */
+    const mcsBy = (name, label) => {
+      const col = agsumFindCol(name, mKeys), by = new Map();
+      if (col < 0 || mcsI.agent < 0) { addMissing(label); return by; }
+      const lists = new Map();
+      mcsRows.filter(r => mcsI.month < 0 || yms.some(t => ssMonthMatches(r[mcsI.month], t))).forEach(r => {
+        const v = metricVal(r[col]); if (typeof v !== 'number') return;
+        const k = normName(r[mcsI.agent]); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(v);
+      });
+      lists.forEach((l, k) => by.set(k, l.reduce((x, y) => x + y, 0) / l.length));
+      return by;
+    };
+    const wrBy = mcsBy('Working Rate', 'Work Rate'), fcrBy = mcsBy('FCR Count (First Contact Resolution)', 'FCR'), misBy = mcsBy('Misroutes', 'Misroutes');
+    /* Misroute Rate: misroutes (count) added up / base (tickets or calls) added up, x 100. If the sheet already gives a % it is averaged as before. */
+    const misCol = agsumFindCol('Misroutes', mKeys), misBaseCol = agsumFindCol(AR_MIS_BASE, mKeys);
+    const misIsPct = misCol >= 0 && mcsRows.some(r => /%\s*$/.test(String(r[misCol] ?? '').trim()));
+    const misCnt = new Map(), misBase = new Map();
+    if (!misIsPct && misCol >= 0 && mcsI.agent >= 0) {
+      if (misBaseCol < 0) addMissing(AR_MIS_BASE + ' (needed for the Misroute Rate)');
+      else {
+        mcsRows.filter(r => mcsI.month < 0 || yms.some(t => ssMonthMatches(r[mcsI.month], t))).forEach(r => {
+          const c = metricVal(r[misCol]), bb = metricVal(r[misBaseCol]), k = normName(r[mcsI.agent]);
+          if (typeof c !== 'number' || typeof bb !== 'number') return;
+          misCnt.set(k, (misCnt.get(k) || 0) + c); misBase.set(k, (misBase.get(k) || 0) + bb);
+        });
+        misBy.clear();
+        misCnt.forEach((c, k) => { const bb = misBase.get(k); if (bb > 0) misBy.set(k, c / bb * 100); });
+      }
+    }
+    const pick = (m, k) => m.has(k) ? m.get(k) : null;
+
+    /* Months with no schedule data (before the dashboard had it): Attendance POINTS come from the Attendance column of the Stack Ranking ("metric scorecard") tab */
+    const mAttCol = metricHeads.findIndex(h => h.toLowerCase().trim() === 'attendance'), attSheetBy = new Map();
+    if (mAttCol >= 0 && metricIdx.agent >= 0) {
+      const lists = new Map();
+      metricRows.filter(r => metricIdx.month < 0 || yms.some(t => ssMonthMatches(r[metricIdx.month], t))).forEach(r => {
+        const v = metricVal(r[mAttCol]); if (typeof v !== 'number' || v < 0 || v > AR_MAX.att) return;
+        const k = normName(r[metricIdx.agent]); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(v);
+      });
+      lists.forEach((l, k) => attSheetBy.set(k, l.reduce((x, y) => x + y, 0) / l.length));
+    }
+    return r => {
+      const k = normName(r.Name), c = trackerSummary(days.map(d => attendanceFor(r, d, today, idx)));
+      const v = { att: c.pct, qa: ssAvg(qaBy.get(k) || []), fcr: pick(fcrBy, k), wr: pick(wrBy, k), mis: pick(misBy, k) };
+      return { v, attSheet: v.att == null ? pick(attSheetBy, k) : null, misN: misCnt.get(k), misB: misBase.get(k) };   // no hours expected in these months -> use the sheet's attendance points
+    };
+  };
+
+  /* Points are worked out month by month and then averaged (like the Stack Ranking tab's Year to date), not from the year's combined percentages */
+  const getAgg = arValues(selYms);
+  const getMonths = selYms.length === 1 ? [[selYms[0], getAgg]] : selYms.map(m => [m, arValues([m])]);
 
   const supSel = $('arSupervisor'), sup = supSel.value || ALL, q = up($('arSearch').value);
   const rows = estData.filter(r => (sup === ALL || r.Supervisor === sup) && (!q || up(r.Name).includes(q))).map(r => {
-    const k = normName(r.Name), c = trackerSummary(days.map(d => attendanceFor(r, d, today, idx)));
-    const v = { att: c.pct, qa: ssAvg(qaBy.get(k) || []), fcr: pick(fcrBy, k), wr: pick(wrBy, k), mis: pick(misBy, k) };
-    const attSheet = v.att == null ? pick(attSheetBy, k) : null;       // no hours expected in these months -> use the sheet's attendance points
-    const pts = {}; let total = 0, have = 0;
-    AR_COLS.forEach(([key, , fn]) => { pts[key] = key === 'att' && attSheet != null ? attSheet : fn(v[key]); if (pts[key] != null) { total += pts[key]; have++; } });
-    return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, attSheet: attSheet != null, total: have ? arR(total, 2) : null, complete: have === AR_COLS.length, missing: AR_COLS.length - have };
+    const a0 = getAgg(r), v = a0.v;
+    const per = getMonths.map(([m, g]) => [m, g(r)]);
+    const pts = {}, mp = {}; let total = 0, have = 0;
+    AR_COLS.forEach(([key, , fn]) => {
+      const list = [];
+      per.forEach(([m, x]) => { const pv = key === 'att' && x.attSheet != null ? x.attSheet : fn(x.v[key]); if (pv != null) list.push([m, pv]); });
+      mp[key] = list;
+      pts[key] = list.length ? list.reduce((t, e) => t + e[1], 0) / list.length : null;
+      if (pts[key] != null) { total += pts[key]; have++; }
+    });
+    return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, mp, misN: a0.misN, misB: a0.misB, attSheet: v.att == null && per.some(e => e[1].attSheet != null), total: have ? total : null, complete: have === AR_COLS.length, missing: AR_COLS.length - have };
   });
 
   /* Rank only the agents that have all five measures */
@@ -8122,16 +8161,23 @@ function buildAutoRank() {
     AR_COLS.map(([key, label]) => `<th data-c="${key}">${label}<small>(${AR_MAX[key]})</small>${arrow(key)}</th>`).join('') +
     `<th data-c="total">TOTAL<small>(100)</small>${arrow('total')}</th><th data-c="rank">Rank${arrow('rank')}</th></tr>`;
 
+  const cellTip = (key, a) => {
+    const t = [];
+    if (key === 'att' && a.attSheet) t.push('No schedule data for this month: attendance points taken from the Stack Ranking tab');
+    if (a.mp[key] && a.mp[key].length > 1) t.push('Points per month: ' + a.mp[key].map(([m, p]) => ssYmLabel(m).slice(0, 3) + ' ' + fmtPts(p)).join(' | ') + ' (the Year to date points are their average)');
+    if (key === 'mis' && a.misN != null) t.push(a.misN + ' misroutes / ' + a.misB + ' ' + AR_MIS_BASE.toLowerCase());
+    return t.length ? ' title="' + t.join('\n').replace(/"/g, '&quot;') + '"' : '';
+  };
   const band = (pts, max) => pts == null ? ' nodata' : pts / max >= 0.9 ? ' sc-good' : pts / max >= 0.6 ? ' sc-mid' : ' sc-low';
   const rawFmt = (key, v, d) => v == null ? '' : v.toFixed(d) + '%';
   body.innerHTML = rows.length ? rows.map(a => {
     const sc = supClass(a.sup);
     const cells = AR_COLS.map(([key, , , d]) => a.pts[key] == null
       ? '<td class="nodata">No Data</td>'
-      : `<td class="${band(a.pts[key], AR_MAX[key]).trim()}"${key === 'att' && a.attSheet ? ' title="No schedule data for this month: attendance points taken from the Stack Ranking tab"' : ''}><b>${+(+a.pts[key]).toFixed(2)}</b><small>${key === 'att' && a.attSheet ? 'from sheet' : rawFmt(key, a.v[key], d)}</small></td>`).join('');
+      : `<td class="${band(a.pts[key], AR_MAX[key]).trim()}"${cellTip(key, a)}><b>${fmtPts(a.pts[key])}</b><small>${key === 'att' && a.attSheet ? 'from sheet' : rawFmt(key, a.v[key], d)}</small></td>`).join('');
     const totCls = a.total >= 85 ? 'sc-good' : a.total >= 60 ? 'sc-mid' : 'sc-low';
     const tot = a.total == null ? '<td class="nodata">No Data</td>'
-      : `<td class="${totCls}${a.complete ? '' : ' partial'}" title="${a.complete ? '' : 'Partial total: ' + a.missing + ' measure(s) have no data, so this agent is not ranked'}"><b>${a.total}${a.complete ? '' : ' ⚠'}</b></td>`;
+      : `<td class="${totCls}${a.complete ? '' : ' partial'}" title="${a.complete ? '' : 'Partial total: ' + a.missing + ' measure(s) have no data, so this agent is not ranked'}"><b>${fmtPts(a.total)}${a.complete ? '' : ' ⚠'}</b></td>`;
     return `<tr class="${sc}" style="${supStyle(a.sup)}"><td>${esc(a.name)}</td><td>${esc(a.sup)}</td>${cells}${tot}<td>${a.rank == null ? '—' : a.rank}</td></tr>`;
   }).join('') : '<tr><td colspan="9">No agents found</td></tr>';
 
