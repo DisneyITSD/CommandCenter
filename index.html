@@ -1825,6 +1825,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
       <div class="msel-panel" id="arMonthPanel" hidden></div>
     </div>
     <select id="arSupervisor" onchange="buildAutoRank()"><option>All Supervisors</option></select>
+    <div class="msel" id="arAgentWrap"><button type="button" id="arAgentBtn" class="msel-btn" title="Pick agents to rank only among them">All Agents ▾</button><div class="msel-panel mo-panel" id="arAgentPanel" hidden></div></div>
     <input type="text" id="arSearch" placeholder="🔍 Search Agent..." onkeyup="buildAutoRank()">
     <label id="arFullWrap" title="With several months ticked (e.g. Year to date), hide agents who are missing any of those months. Unticked = all agents" style="display:none;align-items:center;gap:6px;padding:0 4px;font-size:14px;cursor:pointer;white-space:nowrap"><input type="checkbox" id="arFullOnly" onchange="buildAutoRank()"> Full period only</label>
     <button type="button" class="blue" onclick="arCopy()" title="Copies Agent, Attendance, Call &amp; Ticket Quality, FCR, Misroute Rate, Work Rate and Total points (tab separated, no header) for pasting into Google Sheets">📋 Copy points</button>
@@ -8210,6 +8211,8 @@ function buildAutoRank() {
 
   for (let i = rows.length - 1; i >= 0; i--) if (!rows[i].months.some(mo => mo.total != null)) rows.splice(i, 1);   // an agent with no data in any ticked month is not listed
   if (arFull) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].months.some(mo => mo.total == null)) rows.splice(i, 1); }   // Full period only: the agent needs some data (at least one score) in EVERY ticked month, otherwise they are left out
+  { const ags = fillAgentMulti('arAgent', rows.map(a => a.name), buildAutoRank);   // pick agents: the ranking below is recalculated among the agents left
+    if (ags.size) rows = rows.filter(a => ags.has(normName(a.name))); }
   /* Rank only the agents that have all five measures */
   const ranked = rows.filter(a => a.complete).map(a => a.total).sort((a, b) => b - a);
   rows.forEach(a => { a.rank = a.complete ? ranked.indexOf(a.total) + 1 : null; });
