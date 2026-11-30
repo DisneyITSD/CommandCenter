@@ -1284,6 +1284,7 @@ html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#
 #arTable td.sc-good small,#arTable td.sc-mid small,#arTable td.sc-low small{color:inherit;opacity:.8}
 #arTable td.nodata{background:#4a4a4a;color:#fff;font-weight:600}
 #arTable td.partial b{font-style:italic}
+#arTable td .mo-tag{display:inline;margin-left:6px;font-size:11px;font-weight:500;color:var(--muted)}
 html[data-theme=dark] #arTable td.sc-good{background:#12301b;color:#86efac}
 html[data-theme=dark] #arTable td.sc-mid{background:#3a2a12;color:#fdba74}
 html[data-theme=dark] #arTable td.sc-low{background:#3b1519;color:#fca5a5}
@@ -8205,7 +8206,7 @@ function buildAutoRank() {
     return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, mp, mt, months, misN: a0.misN, misB: a0.misB, attSheet: v.att == null && per.some(e => e[1] && e[1].attSheet != null), total, complete: have === AR_COLS.length && total != null, missing: AR_COLS.length - have };
   });
 
-  if (!selYms.some(arIsLive)) { for (let i = rows.length - 1; i >= 0; i--) if (!rows[i].months.some(mo => mo.total != null)) rows.splice(i, 1); }   // only past months ticked: list just the agents in the sheet
+  for (let i = rows.length - 1; i >= 0; i--) if (!rows[i].months.some(mo => mo.total != null)) rows.splice(i, 1);   // an agent with no data in any ticked month is not listed
   if (arFull) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].months.some(mo => mo.total == null)) rows.splice(i, 1); }   // Full period only: the agent needs some data (at least one score) in EVERY ticked month, otherwise they are left out
   /* Rank only the agents that have all five measures */
   const ranked = rows.filter(a => a.complete).map(a => a.total).sort((a, b) => b - a);
@@ -8254,8 +8255,8 @@ function buildAutoRank() {
       : `<td class="${totBand(a.total)}${a.complete ? '' : ' partial'}" title="${[a.complete ? '' : 'Partial total: ' + a.missing + ' measure(s) have no data, so this agent is not ranked', a.mt.length > 1 ? 'Total per month: ' + a.mt.map(([m, p, src]) => ssYmLabel(m).slice(0, 3) + ' ' + fmtPts(p) + (src === 'sheet' ? ' (sheet)' : '')).join(' | ') : ''].filter(Boolean).join('&#10;')}"><b>${fmtPts(a.total)}${a.complete ? '' : ' ⚠'}</b></td>`;
     if (!multi) return `<tr class="${sc}" style="${supStyle(a.sup)}"><td><span class="rank">${a.pos}.</span> ${esc(a.name)}</td><td>${esc(a.sup)}</td>${cells}${tot}<td>${a.rank == null ? '—' : a.rank}</td></tr>`;
     /* several months ticked: the agent row shows the average; click it to show / hide the monthly rows */
-    const head = `<tr class="grp-head ar-agent ${sc}${open ? ' open' : ''}" data-g="${esc(g)}" style="${supStyle(a.sup)}" title="Click to show / hide the monthly scores"><td><span class="caret"></span><span class="rank">${a.pos}.</span> ${esc(a.name)}</td><td>${esc(a.sup)}</td>${cells}${tot}<td>${a.rank == null ? '—' : a.rank}</td></tr>`;
-    const monthRows = a.months.map(mo => {
+    const head = `<tr class="grp-head ar-agent ${sc}${open ? ' open' : ''}" data-g="${esc(g)}" style="${supStyle(a.sup)}" title="Click to show / hide the monthly scores"><td><span class="caret"></span><span class="rank">${a.pos}.</span> ${esc(a.name)}<span class="mo-tag" title="Months with data out of the months ticked; the scores are averaged over the months with data">(${a.months.filter(mo => mo.total != null).length}/${a.months.length} mo)</span></td><td>${esc(a.sup)}</td>${cells}${tot}<td>${a.rank == null ? '—' : a.rank}</td></tr>`;
+    const monthRows = a.months.filter(mo => mo.total != null).map(mo => {
       const mcells = AR_COLS.map(([key, , , d]) => ptsCell(key, d, mo.pts[key], mo.v[key], key === 'att' && mo.attSheet ? '' : null,
         mo.src === 'sheet' ? ' title="Points taken from the Stack Ranking tab; the percentage is the dashboard figure for this month"' : '')).join('');
       const mtot = mo.total == null ? '<td class="nodata">No Data</td>'
