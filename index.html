@@ -1358,9 +1358,9 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
         <a class="tab-btn" href="#qaTab" data-tab="qaTab"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span>Quality Assurance</span></a>
         <a class="tab-btn" href="#qaScoreTab" data-tab="qaScoreTab" data-title="QA Scoring"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-6"/></svg><span>QA scoring</span></a>
         <a class="tab-btn" href="#misroutesTab" data-tab="misroutesTab" data-title="Misroutes"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>Misroutes</span></a>
-        <a class="tab-btn" href="#metricTab" data-tab="metricTab" data-title="Performance Stack Ranking"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 8h10M7 13h6M7 18h3"/></svg><span>Stack ranking</span></a>
-        <a class="tab-btn" href="#autoRankTab" data-tab="autoRankTab" data-title="Stack Ranking (Auto)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Stack ranking (auto)</span></a>
+        <a class="tab-btn" href="#metricTab" data-tab="metricTab" data-title="Performance Stack Ranking" style="display:none" hidden><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 8h10M7 13h6M7 18h3"/></svg><span>Stack ranking</span></a>
         <a class="tab-btn" href="#mcsTab" data-tab="mcsTab" data-title="Overall Metric Scorecard"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span>Metric scorecard</span></a>
+        <a class="tab-btn" href="#autoRankTab" data-tab="autoRankTab" data-title="Overall Stack Ranking"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Overall Stack Ranking</span></a>
       </div></div>
     </div>
   </nav>
@@ -1804,7 +1804,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
     <div class="ss-tools"><div class="msel" id="ssMcsTableColWrap"><button type="button" class="ss-fchip" id="ssMcsTableColBtn" aria-haspopup="true">⚙ Columns ▾</button><div class="msel-panel tbl-cols" id="ssMcsTableColPanel" hidden></div></div></div>
     <div class="panel ss-full"><div class="schedule-container"><table id="ssMcsTable"><thead></thead><tbody></tbody></table></div></div>
 
-    <h3 class="sum-h">Stack Ranking <button type="button" class="sum-link" onclick="ssGoTab('metricTab')">Open page →</button></h3>
+    <h3 class="sum-h">Stack Ranking <button type="button" class="sum-link" onclick="ssGoTab('metricTab')" style="display:none" hidden>Open page →</button></h3>
     <div class="daily-summary" id="ssMetricMeta"></div>
     <div class="ss-tools"><div class="msel" id="ssMetricTableColWrap"><button type="button" class="ss-fchip" id="ssMetricTableColBtn" aria-haspopup="true">⚙ Columns ▾</button><div class="msel-panel tbl-cols" id="ssMetricTableColPanel" hidden></div></div></div>
     <div class="panel ss-full"><div class="schedule-container"><table id="ssMetricTable"><thead></thead><tbody></tbody></table></div></div>
