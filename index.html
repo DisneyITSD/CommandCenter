@@ -4136,9 +4136,10 @@ function buildRecordTable(kind) {
 }
 
 function clearRecordDate(kind) {
-  const v = RECORD_VIEWS[kind];
-  $(v.per).value = 'all'; $(v.date).value = ''; $(v.date).hidden = true;
-  buildRecordTable(kind);
+  /* "All Dates" = Year to date on the period picker (the old Per / Date inputs no longer exist) */
+  const p = RECORD_VIEWS[kind].per.replace(/Per$/, ''), st = perpState(p);
+  if (!st) { buildRecordTable(kind); return; }
+  st.mode = 'month'; st.ytd = true; st.months.clear(); perpSync(p);
 }
 
 /* =====================================================================
