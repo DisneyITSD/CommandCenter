@@ -2483,6 +2483,7 @@ function showTab(id) {
   trigger?.closest('.dropdown')?.querySelector('.tab-btn')?.classList.add('active');
 
   setPageHead(id);
+  syncTeamButtons();                                  // the Phone / Chat switch is hidden on the Weekly report
   TAB_RENDERERS[id]?.();
   if (id === 'lookupTab') window.dashPollIfStale?.();   // back on the Dashboard: catch up if the data is over a minute old
 }
@@ -2776,10 +2777,13 @@ function initSkillCols() {
   addSkillCols();
 }
 function syncTeamButtons() {
+  const wk = (() => { try { return activeTab === 'weeklyReportTab'; } catch (e) { return false; } })();   // the Weekly report always covers Phone and Chat together, so the switch is hidden there
   document.querySelectorAll('.team-seg button').forEach(b => { const on = b.dataset.team === curTeam; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  const l = $('teamLbl'); if (l) l.textContent = TEAM_LABEL[curTeam] || '';
-  const st = $('teamSubtitle'); if (st) st.textContent = curTeam;
-  document.title = 'DITSC L1 English - ' + curTeam + ' Dashboard';
+  const seg = document.querySelector('.team-seg'); if (seg) seg.style.display = wk ? 'none' : '';
+  const name = wk ? 'Phone & Chat' : curTeam;
+  const l = $('teamLbl'); if (l) l.textContent = wk ? 'DITSC L1 English - Phone & Chat' : (TEAM_LABEL[curTeam] || '');
+  const st = $('teamSubtitle'); if (st) st.textContent = name;
+  document.title = 'DITSC L1 English - ' + name + ' Dashboard';
 }
 function setTeam(t) {
   if (t === curTeam) return;
