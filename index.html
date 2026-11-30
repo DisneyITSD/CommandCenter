@@ -1728,7 +1728,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 
 <!-- ============ CALLED OFF & VACATION LEAVE TREND ============ -->
 <section class="tab-panel" id="leaveTrendTab" hidden>
-  <div class="view-hint">📉 Called Off, Vacation Leave, Running Late and Left Early, counted as agent-days on scheduled working days. Running Late / Left Early follow the Attendance tracker (more than 10 minutes late or early).<br>Pick <b>Monthly view</b> for a year, <b>Weekly view</b> for one Monday–Sunday week, <b>Daily view</b> for one month, or <b>Date range</b> for any dates from → to. Hover a bar for the details.</div>
+  <div class="view-hint">📉 Called Off, Vacation Leave, Running Late and Left Early, counted as agent-days. Called Off, Running Late and Left Early come from the Called Off tab (by EST Date), and PTO comes from the PTO tab (on scheduled working days).<br>Pick <b>Monthly view</b> for a year, <b>Weekly view</b> for one Monday–Sunday week, <b>Daily view</b> for one month, or <b>Date range</b> for any dates from → to. Hover a bar for the details.</div>
   <div class="controls">
     <span class="per-host" id="lvpPerHost"></span>
     <button type="button" id="lvPrev" onclick="shiftLeaveTrend(-1)" title="Previous month">‹</button>
@@ -2266,8 +2266,6 @@ const URLS = {
   daily: scheduleUrl(1383082920),          // "Schedule By Date" tab
   dailyAgent: sheetUrl(2100785679),        // "Daily Agent" tab: Date | Agent Name | Team Name | Inbound Handled | Avg Talk Time
   callDrivers: sheetUrl(1118528506),       // "Call Drivers" tab: Date | Agent Name | Configuration Item (one row per call)
-  ptoWeekly: sheetUrl(890116302),          // "PTOWEEKLY" tab: Analyst Name | Supervisor | Date (one row = one agent on PTO that day)
-  attPoints: sheetUrl(1957477245)          // "AttendancePoints" tab: Date | Call Out | Left Early | No Call No Show | Running Late | Total (team counts per day)
 };
 const SCHEDULE_TABS = { est: '1891248054', ph: '1520744940' };
 const tabLabel = gid => `gid ${gid}`;
@@ -2825,45 +2823,6 @@ const loadCallDrivers = () => guard('callDrivers', "Couldn't load the Call Drive
   callDriverRows = rows.slice(h + 1).map(r => { const t = iT >= 0 ? clean(r[iT]) : ''; return { d: daDate(r[iD]), agent: iA >= 0 ? clean(r[iA]) : '', item: clean(r[iC]), team: /chat/i.test(t) ? 'chat' : /phone|voice/i.test(t) ? 'phone' : '' }; }).filter(x => x.d);
 });
 
-/* AttendancePoints tab: Date | Call Out | Left Early | No Call No Show | Running Late | Total  (team counts per day; several rows for one date are added up)
-   The Weekly report uses it for the team's Called Off (Call Out + No Call No Show) and Late / Left early (Left Early + Running Late). */
-let attPointMap = new Map(), attPointVer = 0;
-const loadAttendancePoints = () => guard('attPoints', "Couldn't load the AttendancePoints tab", async () => {
-  const rows = await fetchCSV(URLS.attPoints, { raw: true });
-  const h = rows.findIndex(r => r.some(c => daKey(c) === 'date') && r.some(c => daKey(c) === 'callout'));
-  if (h < 0) throw new Error('no "Date" / "Call Out" header found - check the tab gid and sharing');
-  const heads = rows[h].map(daKey), ix = k => heads.indexOf(k), iD = ix('date'), iC = ix('callout'), iL = ix('leftearly'), iN = ix('nocallnoshow'), iR = ix('runninglate'), iT = ix('total');
-  const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isNaN(n) ? 0 : n; };
-  const m = new Map();
-  rows.slice(h + 1).forEach(r => {
-    const d = daDate(r[iD]); if (!d) return;
-    const e = m.get(d) || { co: 0, le: 0, ncns: 0, late: 0, total: 0 };
-    e.co += iC >= 0 ? num(r[iC]) : 0; e.le += iL >= 0 ? num(r[iL]) : 0; e.ncns += iN >= 0 ? num(r[iN]) : 0; e.late += iR >= 0 ? num(r[iR]) : 0; e.total += iT >= 0 ? num(r[iT]) : 0;
-    m.set(d, e);
-  });
-  attPointMap = m; attPointVer++;
-});
-
-/* PTOWEEKLY tab: Analyst Name | Supervisor | Date. One row = one agent on PTO that day (the same agent twice on a date counts once).
-   The Weekly report uses it for PTO, in total and per supervisor. */
-let ptoWeeklyMap = new Map(), ptoWeeklyVer = 0;
-const loadPtoWeekly = () => guard('ptoWeekly', "Couldn't load the PTOWEEKLY tab", async () => {
-  const rows = await fetchCSV(URLS.ptoWeekly, { raw: true });
-  const h = rows.findIndex(r => r.some(c => daKey(c) === 'date') && r.some(c => daKey(c) === 'analystname'));
-  if (h < 0) throw new Error('no "Analyst Name" / "Date" header found - check the tab gid and sharing');
-  const heads = rows[h].map(daKey), iA = heads.indexOf('analystname'), iS = heads.indexOf('supervisor'), iD = heads.indexOf('date');
-  const m = new Map(), seen = new Set();
-  rows.slice(h + 1).forEach(r => {
-    const d = daDate(r[iD]), n = clean(r[iA]); if (!d || !n) return;
-    const k = normName(n) + '|' + d; if (seen.has(k)) return; seen.add(k);
-    let sp = iS >= 0 ? clean(r[iS]) : ''; if (!sp) { const ag = findAgent(n); sp = ag ? (ag.Supervisor || '') : ''; }
-    const e = m.get(d) || { n: 0, by: {} };
-    e.n++; const key = (sp || '—').toLowerCase(); e.by[key] = (e.by[key] || 0) + 1;
-    m.set(d, e);
-  });
-  ptoWeeklyMap = m; ptoWeeklyVer++;
-});
-
 /* QA tab: Analyst Name | Supervisor | CallDate | TicketNumber | Notes | Score | ... */
 const loadQA = () => guard('qa', "Couldn't load the QA tab", async () => {
   RAW.qa = (await fetchCSV(URLS.qa, { need: 'Analyst Name' })).filter(r => String(r['Analyst Name'] ?? '').trim());
@@ -2987,7 +2946,7 @@ async function refreshAttendanceData(notify = false, scores = true) {
   if (btn) { btn.disabled = true; btn.classList.add('spinning'); }
   try {
     await Promise.all([loadAttendance(), loadSchedules(), loadDaily(),
-      ...(scores ? [loadQA(), loadQAScoring(), loadMetric(), loadMcs(), loadDailyAgent(), loadCallDrivers(), loadAttendancePoints(), loadPtoWeekly(), loadMisroutes()] : []),
+      ...(scores ? [loadQA(), loadQAScoring(), loadMetric(), loadMcs(), loadDailyAgent(), loadCallDrivers(), loadMisroutes()] : []),
       ...(notify && typeof loadDataUpdates === 'function' ? [loadDataUpdates()] : [])]);   // also re-read the "Data as of" dates
   } finally { if (btn) { btn.disabled = false; btn.classList.remove('spinning'); } }
   renderAll();
@@ -6609,7 +6568,7 @@ function buildWeeklyReportInner() {
   $('wrWeekLbl').textContent = mode === 'week' ? 'Mon ' + wrFmt(mon) + ' – Sun ' + wrFmt(sun) : mode === 'month' ? nd + ' days' : nd + ' day' + (nd === 1 ? '' : 's') + ' · ' + rangeLbl + (wrClip ? ' (limited to ' + WR_MAX + ' days)' : '');
   if (!estData.length) { box.innerHTML = '<div class="empty" style="--c:#6c757d">Schedule data must be loaded first</div>'; $('wrNavLbl').textContent = ''; $('wrDots').innerHTML = ''; return; }
 
-  const ckey = [estData.length, ptoList.length, calledOffList.length, attTimeList.length, qaList.length, dailyAgentRows.length, callDriverRows.length, attPointVer, ptoWeeklyVer, today].join('|');
+  const ckey = [estData.length, ptoList.length, calledOffList.length, attTimeList.length, qaList.length, dailyAgentRows.length, callDriverRows.length, today].join('|');
   if (wrCache.key !== ckey) { wrCache.key = ckey; wrCache.map.clear(); }
   const idx = { pto: indexRecords(ptoList), att: indexAttendance(calledOffList, attTimeList) };
   const idxCo = indexRecords(calledOffList), idxPto = idx.pto, lck = ALL + '|';
@@ -6642,11 +6601,10 @@ function buildWeeklyReportInner() {
     const a = attOf(estData, dd);
     let co = 0, vl = 0, sched = 0, lateTot = 0;
     const perDay = dd.map(d => {
-      const x = lvDay(d, estData, idxCo, idxPto, lck), r = recOn(d), ap = attPointMap.size ? (attPointMap.get(d) || { co: 0, le: 0, ncns: 0, late: 0 }) : null;
-      const nC = ap ? ap.co + ap.ncns : r.nc, nL = ap ? ap.le + ap.late : r.nl;        // AttendancePoints tab when it has data, else the Called Off tab
-      const pw = ptoWeeklyMap.size ? (ptoWeeklyMap.get(d) || { n: 0, by: {} }) : null, nV = pw ? pw.n : x.vl.length;      // PTOWEEKLY tab when it has data, else the PTO list
+      const x = lvDay(d, estData, idxCo, idxPto, lck), r = recOn(d);
+      const nC = r.nc, nL = r.nl, nV = x.vl.length;        // Called Off + Late / Left early: the Called Off tab | PTO: the PTO tab
       co += nC; vl += nV; sched += x.sched; lateTot += nL;
-      return { co: nC, vl: nV, vlBy: pw ? pw.by : null, late: nL, coBy: r.co, leBy: r.le, by: lvDayBy(x) };
+      return { co: nC, vl: nV, vlBy: null, late: nL, coBy: r.co, leBy: r.le, by: lvDayBy(x) };
     });
     const out = { mon: parseYMD(dd[0]), days: dd, att: a.att, late: lateTot, co, vl, sched, perDay, qa: qaAvg(dd[0], dd[dd.length - 1]) };
     wrCache.map.set(k, out);
@@ -8372,7 +8330,7 @@ window.addEventListener('DOMContentLoaded', async () => {
      QA, metrics, scorecards, call drivers etc. load in the background and the open page is re-rendered when they arrive.
      If the page was opened straight onto another tab (a #link), wait for everything first, as before. */
   const loadCore = () => [loadSchedules(), loadAttendance(), loadDaily()];
-  const loadScores = () => [loadQA(), loadQAScoring(), loadMetric(), loadMcs(), loadDailyAgent(), loadCallDrivers(), loadAttendancePoints(), loadPtoWeekly(), loadMisroutes()];
+  const loadScores = () => [loadQA(), loadQAScoring(), loadMetric(), loadMcs(), loadDailyAgent(), loadCallDrivers(), loadMisroutes()];
   const hashTab = location.hash.slice(1);
   if (!hashTab || hashTab === 'lookupTab') {
     const scoresReady = Promise.all(loadScores());                    // starts now, in parallel with the core data
