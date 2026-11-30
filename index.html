@@ -8191,7 +8191,7 @@ function buildAutoRank() {
     return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, mp, mt, months, misN: a0.misN, misB: a0.misB, attSheet: v.att == null && per.some(e => e[1] && e[1].attSheet != null), total, complete: have === AR_COLS.length && total != null, missing: AR_COLS.length - have };
   });
 
-  if (arFull) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].months.some(mo => mo.total == null)) rows.splice(i, 1); }   // Full period only: needs data in every ticked month
+  if (arFull) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].months.some(mo => AR_COLS.some(([k]) => mo.pts[k] == null))) rows.splice(i, 1); }   // Full period only: every ticked month needs all five scores
   /* Rank only the agents that have all five measures */
   const ranked = rows.filter(a => a.complete).map(a => a.total).sort((a, b) => b - a);
   rows.forEach(a => { a.rank = a.complete ? ranked.indexOf(a.total) + 1 : null; });
