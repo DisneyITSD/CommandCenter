@@ -1824,6 +1824,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
     </div>
     <select id="arSupervisor" onchange="buildAutoRank()"><option>All Supervisors</option></select>
     <input type="text" id="arSearch" placeholder="🔍 Search Agent..." onkeyup="buildAutoRank()">
+    <label id="arFullWrap" title="With several months ticked (e.g. Year to date), hide agents who are missing any of those months. Unticked = all agents" style="display:none;align-items:center;gap:6px;padding:0 4px;font-size:14px;cursor:pointer;white-space:nowrap"><input type="checkbox" id="arFullOnly" onchange="buildAutoRank()"> Full period only</label>
     <button type="button" class="blue" onclick="arCopy()" title="Copies Agent, Attendance, Call &amp; Ticket Quality, FCR, Misroute Rate, Work Rate and Total points (tab separated, no header) for pasting into Google Sheets">📋 Copy points</button>
     <button type="button" onclick="arDownload()" title="Percentages and points for every agent">⬇ Download CSV</button>
   </div>
@@ -1833,7 +1834,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   <div id="arWarn" class="note red" hidden></div>
   <div class="panel ss-full"><div class="schedule-container"><table id="arTable"><thead></thead><tbody></tbody></table></div></div>
   <details class="view-more"><summary>ℹ️ How the points are computed</summary>
-    <div class="view-hint">Each agent's value is turned into points with these bands (the highest band that the value reaches). All five are proportional, as in the Excel: Attendance MIN(att ÷ 95%, 1) × 35, Quality MIN(QA ÷ 95%, 1) × 25, FCR MIN(FCR ÷ 82%, 1) × 10, Work Rate MIN(WR ÷ 75%, 1) × 25, Misroute MAX(0, 1 − rate ÷ 5) × 5, where the rate = misroutes ÷ tickets opened × 100. Total = 100 points. Points are shown with 2 decimals (like 33.16) but the calculation is not rounded, so totals and ranks use the exact points; the percentage under each score is the actual figure.</div>
+    <div class="view-hint">Each agent's value is turned into points with these bands (the highest band that the value reaches). All five are proportional, as in the Excel: Attendance MIN(att ÷ 95%, 1) × 35, Quality MIN(QA ÷ 95%, 1) × 25, FCR MIN(FCR ÷ 82%, 1) × 10, Work Rate MIN(WR ÷ 75%, 1) × 25, Misroute MAX(0, 1 − rate ÷ 5) × 5, where the rate = misroutes ÷ tickets opened × 100. Total = 100 points. Each score is rounded to 2 decimals (like 33.16) and the Total is the sum of the five scores shown, so the numbers always add up; the percentage under each score is the actual figure.</div>
     <div class="ar-bands">
       <table><thead><tr><th colspan="2">Attendance (35)</th></tr></thead><tbody>
         <tr><td>35</td><td>≥ 95%</td></tr><tr><td colspan="2">below 95%: attendance ÷ 95% × 35</td></tr></tbody></table>
@@ -4719,7 +4720,7 @@ function mcsBand(head, v, months) {
 }
 
 /* Columns shown in the Performance Stack Ranking table, in this order (matched by header name) */
-const METRIC_SHOW = ['agent name', 'attendance', 'call and ticket quality', 'fcr', 'work rate', 'misroute rate', 'total', 'supervisor'];
+const METRIC_SHOW = ['agent name', 'attendance', 'call and ticket quality', 'work rate', 'fcr', 'misroute rate', 'total', 'supervisor'];
 /* Columns that only exist for certain months: header name -> month number (11 = November). Shown only while that month is ticked. */
 const METRIC_MONTH_ONLY = {};
 const metricMonthNums = labels => labels.map(l => SS_MON.findIndex(x => String(l).toLowerCase().includes(x)) + 1);
@@ -8014,7 +8015,7 @@ const AR_MAX = { att: 35, qa: 25, fcr: 10, wr: 25, mis: 5 };
    Base column: 'Tickets Opened' or 'Calls Handled' - change here if the Excel uses the other one */
 const AR_MIS_BASE = 'Tickets Opened';
 const AR_WR_TOP = 25;   // points for Work Rate >= 75% (the Excel screenshot shows 15, which would make the scorecard add up to 90, so 25 is used - change here if that is wrong)
-const fmtPts = v => (+v).toFixed(2);   // shown as 00.00; the calculation itself is not rounded (Copy points / CSV keep the exact values)
+const fmtPts = v => (+v).toFixed(2);   // shown as 00.00; scores are rounded to 2 decimals before the Total is added
 const arR = (v, d) => { const k = Math.pow(10, d); return Math.round(v * k) / k; };
 /* Attendance is proportional, like the Excel: MIN(attendance / 95%, 1) x 35 (95% or more = full 35 pts) */
 const AR_ATT_TARGET = 95;
@@ -8023,7 +8024,7 @@ const arPtsQa  = v => v == null ? null : Math.max(0, Math.min(v / 95, 1)) * AR_M
 const arPtsFcr = v => v == null ? null : Math.max(0, Math.min(v / 82, 1)) * AR_MAX.fcr;     // MIN(FCR / 82%, 1) x 10
 const arPtsWr  = v => v == null ? null : Math.max(0, Math.min(v / 75, 1)) * AR_WR_TOP;      // MIN(Work Rate / 75%, 1) x 25
 const arPtsMis = v => v == null ? null : Math.max(0, 1 - v / 5) * AR_MAX.mis;               // MAX(0, 1 - Misroute rate / 5) x 5 (rate in %, so 5% or more = 0 pts)
-const AR_COLS = [['att', 'Attendance', arPtsAtt, 2], ['qa', 'Call &amp; Ticket Quality', arPtsQa, 2], ['fcr', 'FCR', arPtsFcr, 2], ['mis', 'Misroute Rate', arPtsMis, 3], ['wr', 'Work Rate', arPtsWr, 2]];   // same order as the Google Sheet columns
+const AR_COLS = [['att', 'Attendance', arPtsAtt, 2], ['qa', 'Call &amp; Ticket Quality', arPtsQa, 2], ['wr', 'Work Rate', arPtsWr, 2], ['fcr', 'FCR', arPtsFcr, 2], ['mis', 'Misroute Rate', arPtsMis, 2]];   // Attendance, Call & Ticket Quality, Work Rate, FCR, Misroute
 
 const arOpen = new Set();   // agents whose monthly rows are open (kept across refreshes)
 let arSel = new Set(), arSelInit = false, arWired = false, arMonths = [], arRows = [], arSort = { col: 'total', asc: false }, arLabel = '';
@@ -8164,6 +8165,8 @@ function buildAutoRank() {
     sheetBy.set(key, o);
   });
 
+  $('arFullWrap').style.display = selYms.length > 1 ? 'inline-flex' : 'none';
+  const arFull = !!$('arFullOnly').checked && selYms.length > 1;      // default unticked = all agents
   const rows = estData.filter(r => (sup === ALL || r.Supervisor === sup) && (!q || up(r.Name).includes(q))).map(r => {
     const a0 = getAgg(r), v = a0.v, k = normName(r.Name);
     /* one entry per ticked month: [month, live values or null, stored sheet row or null] */
@@ -8172,20 +8175,23 @@ function buildAutoRank() {
     per.forEach(([m, x, sh]) => {
       let tm = 0, hv = 0;
       AR_COLS.forEach(([key, , fn]) => {
-        const pv = sh ? sh[key] : (key === 'att' && x.attSheet != null ? x.attSheet : fn(x.v[key]));
+        const raw = sh ? sh[key] : (key === 'att' && x.attSheet != null ? x.attSheet : fn(x.v[key]));
+        const pv = raw == null ? null : arR(raw, 2);                   // each score is rounded to 2 decimals FIRST, so the Total is the exact sum of the scores shown
         if (pv != null) { mp[key].push([m, pv, sh ? 'sheet' : 'live']); tm += pv; hv++; }
       });
-      if (sh && sh.total != null) { tm = sh.total; hv = 1; }          // the sheet's own total for that month
+      tm = arR(tm, 2);
+      if (sh && sh.total != null && hv < AR_COLS.length) { tm = sh.total; hv = 1; }   // the sheet's own total only when its score columns are incomplete
       if (hv) mt.push([m, tm, sh ? 'sheet' : 'live']);
     });
     const months = per.map(([m, x, sh]) => ({ m, v: x.v, src: sh ? 'sheet' : 'live', pts: Object.fromEntries(AR_COLS.map(([key]) => { const e = mp[key].find(z => z[0] === m); return [key, e ? e[1] : null]; })), total: (mt.find(z => z[0] === m) || [])[1] ?? null, attSheet: !sh && x.attSheet != null }));
     const avg = l => l.length ? l.reduce((t, e) => t + e[1], 0) / l.length : null;
     const pts = {}; let have = 0;
-    AR_COLS.forEach(([key]) => { pts[key] = avg(mp[key]); if (pts[key] != null) have++; });
-    const total = avg(mt);
+    AR_COLS.forEach(([key]) => { pts[key] = avg(mp[key]) == null ? null : arR(avg(mp[key]), 2); if (pts[key] != null) have++; });
+    const total = have === AR_COLS.length ? arR(AR_COLS.reduce((t, [key]) => t + pts[key], 0), 2) : avg(mt);   // complete agent: Total = sum of the five scores shown
     return { name: r.Name, sup: r.Supervisor || 'Unassigned', v, pts, mp, mt, months, misN: a0.misN, misB: a0.misB, attSheet: v.att == null && per.some(e => e[1] && e[1].attSheet != null), total, complete: have === AR_COLS.length && total != null, missing: AR_COLS.length - have };
   });
 
+  if (arFull) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].months.some(mo => mo.total == null)) rows.splice(i, 1); }   // Full period only: needs data in every ticked month
   /* Rank only the agents that have all five measures */
   const ranked = rows.filter(a => a.complete).map(a => a.total).sort((a, b) => b - a);
   rows.forEach(a => { a.rank = a.complete ? ranked.indexOf(a.total) + 1 : null; });
