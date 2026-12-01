@@ -1570,7 +1570,7 @@ html[data-theme=dark] #ssMcsTable td.kc-low{background:#3b1519!important;color:#
     <h3>🔁 Schedule changes this month</h3>
     <div class="schedule-container" style="height:auto;max-height:50vh">
       <table id="rosterChanges" class="nosort"><thead><tr>
-        <th>👤 Agent</th><th>📅 Date</th><th>Weekly roster</th><th>Now</th><th>🧑‍💼 Supervisor</th>
+        <th>👤 Agent</th><th>📅 Date</th><th>Weekly roster</th><th>Now</th><th>🧑‍💼 Supervisor</th><th>📝 Note</th>
       </tr></thead><tbody></tbody></table>
     </div>
   </div>
@@ -2588,6 +2588,7 @@ function buildDailyMap(rows) {
     m.set(normName(x.Name) + '|' + d, {
       shift: normShift(x.Shift),
       supervisor: String(x.Supervisor ?? '').trim(),
+      note: String(x.Note ?? x.Notes ?? '').trim(),           // "Note" column of Schedule By Date
       site: String(x.Site ?? '').trim(),
       b1: normTime(x['Break 1']), lunch: normTime(x['Lunch']),
       b2: normTime(x['Break 2']), b3: normTime(x['Break 3']),
@@ -2981,7 +2982,7 @@ function rowFor(r, date) {
   const d = dailyFor(r, date);
   const histSup = supAt(r.Name, date, r.Supervisor);        // Schedule By Date > Roster By Date > current roster
   if (!d) return histSup === r.Supervisor ? r : { ...r, Supervisor: histSup };
-  return { ...r, [dayName(date)]: d.shift, Supervisor: d.supervisor || histSup, Site: d.site || r.Site,
+  return { ...r, [dayName(date)]: d.shift, Supervisor: d.supervisor || histSup, Site: d.site || r.Site, Note: d.note || '',
            'Break 1': d.b1, 'Lunch': d.lunch, 'Break 2': d.b2, 'Break 3': d.b3,
            'Lactation 1': d.l1 || r['Lactation 1'], 'Lactation 2': d.l2 || r['Lactation 2'] };
 }
@@ -3867,7 +3868,7 @@ function buildScheduleView() {
 
   $('scheduleTable').tBodies[0].innerHTML = rows.map(({ r, shift, html, cat }) => `
     <tr class="${supClass(r.Supervisor)} ${cat === 'OFF' ? 'roster-off' : ''}" style="${supStyle(r.Supervisor)}">
-      <td>${esc(r.Name)}</td>
+      <td>${esc(r.Name)}${r.Note ? ` <span title="${esc(r.Note)}" style="cursor:help">📝</span><br><small style="opacity:.8">${esc(r.Note)}</small>` : ''}</td>
       <td>${html}</td>
       <td>${convertShiftRange(shift)}</td>
       <td>${isOff(shift) ? '' : formatTimeRange(r['Break 1'], 15)}</td>
@@ -3953,6 +3954,7 @@ function rosterCalendarHtml({ r, cells, est }, today, ph) {
       ${utCalHtml(utMap, r.Name, c.estDate || c.date)}
       ${c.shiftChg ? `<div class="cal-note">Was ${isOff(c.base) ? 'OFF' : convertShiftRange(c.base)}</div>` : ''}
       ${c.supChg ? `<div class="cal-note">Supervisor: ${esc(c.sup)}</div>` : ''}
+      ${c.note ? `<div class="cal-note">📝 ${esc(c.note)}</div>` : ''}
       ${canDispute(a) ? disputeLinkHtml(r.Name, c.estDate || c.date, c.sup || r.Supervisor) : ''}${a.gapMin ? shortDisputeLinkHtml(r.Name, c.estDate || c.date, c.sup || r.Supervisor) : ''}</div>`;
   }).join('');
   const sm = trackerSummary(est), nowD = ymd(estNow());
@@ -4032,6 +4034,7 @@ function buildRosterView() {
         shiftChg: !!d && normShift(d.shift) !== normShift(base),
         supChg: (!!d && !!d.supervisor && d.supervisor !== r.Supervisor) || (!d?.supervisor && supAt(r.Name, date, r.Supervisor) !== r.Supervisor),
         sup: d?.supervisor || supAt(r.Name, date, r.Supervisor),
+        note: d?.note || '',
         att: attendanceFor(r, date, today, idx)
       };
     }), ph, days)
@@ -4059,15 +4062,15 @@ function buildRosterView() {
   const changes = [];
   $('rosterTable').tBodies[0].innerHTML = data.map(({ r, cells, est }) => {
     const chg = cells.filter(c => c.shiftChg || c.supChg);
-    chg.forEach(c => changes.push({ name: r.Name, ...c }));
+    cells.filter(c => c.shiftChg || c.supChg || c.note).forEach(c => changes.push({ name: r.Name, ...c }));
     const sum = trackerSummary(est);
     const tds = cells.map(c => {
       const p = parseShift(c.shift), off = !p;
       const len = p ? (p[1] <= p[0] ? p[1] + 1440 - p[0] : p[1] - p[0]) : 0;
       const text = off ? 'OFF' : ph ? `${short12(phHHMM(c.estDate || c.date, p[0]))}-${short12(phHHMM(c.estDate || c.date, p[1]))}` : `${short12(toHHMM(p[0]))}-${short12(toHHMM(p[1]))}`;
-      const tip = actualTip(c.att);
+      const tip = actualTip(c.att) + (c.note ? '\n📝 ' + c.note : '');
       const a = c.att, mark = a.kind === 'present' ? '✔' : a.kind === 'upcoming' ? '○' : a.kind === 'off' ? '' : a.code + (a.estimated ? '*' : '');
-      return `<td class="trk-cell rcell st-${a.kind}${c.shiftChg ? ' chg-out' : ''}" title="${esc(tip)}">${text}${mark ? `<small>${esc(mark)}</small>` : ''}</td>`;
+      return `<td class="trk-cell rcell st-${a.kind}${c.shiftChg ? ' chg-out' : ''}" title="${esc(tip)}">${text}${mark ? `<small>${esc(mark)}</small>` : ''}${c.note ? '<small>📝</small>' : ''}</td>`;
     }).join('');
     return `<tr class="${supClass(r.Supervisor)}" style="${supStyle(r.Supervisor)}">
       <td class="trk-name" data-agent="${esc(r.Name)}" title="Open calendar" onclick="rosterPick(this.dataset.agent)">${esc(r.Name)}</td><td class="trk-sum">${chg.length}</td><td class="trk-sum" title="Hours worked / expected">${trackerPct(sum)}</td>${tds}</tr>`;
@@ -4084,8 +4087,8 @@ function buildRosterView() {
     <tr class="${supClass(c.sup)}" style="${supStyle(c.sup)}">
       <td>${esc(c.name)}</td><td>${fmtDate(parseYMD(c.date))}</td>
       <td>${sh(c.base)}</td><td><strong>${sh(c.shift)}</strong></td>
-      <td>${esc(c.sup)}${c.supChg ? ' 🔁' : ''}</td></tr>`).join('')
-    : '<tr><td colspan="5">No schedule changes this month</td></tr>';
+      <td>${esc(c.sup)}${c.supChg ? ' 🔁' : ''}</td><td>${c.note ? '📝 ' + esc(c.note) : ''}</td></tr>`).join('')
+    : '<tr><td colspan="6">No schedule changes this month</td></tr>';
 
   const scope = view === 'calendar' ? data.filter(x => x.r.Name === sel.value) : data;
   const hw = scope.reduce((t, x) => t + x.est.reduce((a, e) => a + e.worked, 0), 0);
