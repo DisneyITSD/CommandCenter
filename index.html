@@ -2380,7 +2380,7 @@ const badge = t => `<span style="color:${t.color};font-weight:bold">${t.icon} ${
 const emptyItem = (color, text) => `<li class="empty" style="--c:${color}">${text}</li>`;
 const phLine = ph => ph ? `<br><small class="ph-time">${FLAG.ph}${ph} PH</small>` : '';
 const nameTimeItem = (cls, x) => `<li class="${cls}"><strong>${esc(x.name)}</strong>${x.lact ? ' <small>· Lactation Break</small>' : ''}<br><small>${x.time} EST</small>${phLine(x.ph)}</li>`;
-const uniqueSupervisors = () => [...new Set(estData.map(x => x.Supervisor).filter(Boolean))];
+const uniqueSupervisors = () => [...new Set([...estData.map(x => x.Supervisor), ...[...rosterHist.values()].flat().map(e => e.sup)].filter(Boolean))];
 
 function toggleDetails(card) {
   const d = card.querySelector('.details');
@@ -2605,7 +2605,7 @@ const loadDaily = () => guard('daily', 'Couldn\'t load "Schedule By Date"', asyn
 const loadRosterHist = () => guard('rosterHist', 'Couldn\'t load "Roster By Date"', async () => {
   const map = new Map();
   let rows;
-  try { rows = await fetchCSV(ROSTER_HIST_URL, { raw: true }); } catch (e) { rosterHist = map; return; }     // tab not created yet: nothing to apply
+  try { rows = await fetchCSV(ROSTER_HIST_URL, { raw: true }); } catch (e) { rosterHist = map; if (typeof rebuildPtoWeekly === 'function') rebuildPtoWeekly(); return; }     // tab not created yet: nothing to apply
   const h = rows.findIndex(r => r.some(c => clean(c).toLowerCase() === 'name') && r.some(c => clean(c).toLowerCase() === 'supervisor'));
   if (h >= 0) {
     const heads = rows[h].map(c => clean(c).toLowerCase()), ix = (...ks) => ks.map(k => heads.indexOf(k)).find(i => i >= 0) ?? -1;
@@ -2618,6 +2618,8 @@ const loadRosterHist = () => guard('rosterHist', 'Couldn\'t load "Roster By Date
     });
   }
   rosterHist = map;
+  if (estData.length && typeof loadSup === 'function') loadSup();
+  if (typeof rebuildPtoWeekly === 'function') rebuildPtoWeekly();
 });
 
 /* Supervisor an agent was under on a date: history row covering the date (narrowest range wins), else the roster's current one. */
@@ -2632,6 +2634,40 @@ function supAt(name, date, fallback = '') {
   });
   return best ? best.sup : fallback;
 }
+
+/* ---- Supervisor "at the time" helpers: every view attributes data by ITS OWN date ----
+   supOnDate : TL on a date. Order: Roster By Date history > the sheet's own Supervisor value > current roster.
+   supForYm  : month-level data (one row per agent per month): TL on the last day of that month (today for the current month,
+               the 1st for a future month).
+   supForLabels : same, from a month label as written in the Metric / Overall Scorecard tabs ("November 2026", "Nov-26" ...). */
+const rosterSupOf = name => findAgent(name)?.Supervisor || '';
+const supOnDate = (name, date, sheetSup = '') => supAt(name, date, String(sheetSup || '').trim() || rosterSupOf(name));
+function monthRefDate(ym) {
+  const t = ymd(estNow()), tym = t.slice(0, 7);
+  if (ym > tym) return ym + '-01';
+  if (ym === tym) return t;
+  const [y, m] = ym.split('-').map(Number);
+  return ymd(new Date(y, m, 0));
+}
+const supForYm = (name, ym, sheetSup = '') => supOnDate(name, monthRefDate(ym), sheetSup);
+const _lblYm = new Map();
+function labelToYm(label) {
+  const k = String(label || '').trim(); if (!k) return '';
+  if (_lblYm.has(k)) return _lblYm.get(k);
+  let found = '';
+  const now = estNow();
+  for (let i = -36; i <= 3 && !found; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1), ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    if (ssMonthMatches(k, ym)) found = ym;
+  }
+  _lblYm.set(k, found); return found;
+}
+function supForLabels(name, labels, sheetSup = '') {
+  const yms = (labels || []).map(labelToYm).filter(Boolean).sort();
+  return yms.length ? supForYm(name, yms[yms.length - 1], sheetSup) : (String(sheetSup || '').trim() || rosterSupOf(name));
+}
+/* roster rows (with Supervisor = TL on `ref`) of the agents who were under `sup` on `ref` */
+const rosterUnder = (sup, ref) => estData.map(r => ({ ...r, Supervisor: supAt(r.Name, ref, r.Supervisor) })).filter(r => sup === ALL || r.Supervisor === sup);
 
 /* Daily Agent tab: Date | Agent Name | Team Name | Inbound Handled (= calls handled) | Avg Talk Time (= AHT, h:mm:ss)
    One row per agent per day. Team Name containing "Phone" or "Chat" decides the team. Headers are matched by name. */
@@ -2815,17 +2851,26 @@ const loadPtoWeekly = () => guard('ptoWeekly', "Couldn't load the PTOWEEKLY tab"
   const h = rows.findIndex(r => r.some(c => daKey(c) === 'date') && r.some(c => daKey(c) === 'analystname'));
   if (h < 0) throw new Error('no "Analyst Name" / "Date" header found - check the tab gid and sharing');
   const heads = rows[h].map(daKey), iA = heads.indexOf('analystname'), iS = heads.indexOf('supervisor'), iD = heads.indexOf('date');
-  const m = new Map(), seen = new Set();
+  const seen = new Set(); ptoWeeklyRows = [];
   rows.slice(h + 1).forEach(r => {
     const d = daDate(r[iD]), n = clean(r[iA]); if (!d || !n) return;
     const k = normName(n) + '|' + d; if (seen.has(k)) return; seen.add(k);
-    let sp = iS >= 0 ? clean(r[iS]) : ''; if (!sp) { const ag = findAgent(n); sp = ag ? (ag.Supervisor || '') : ''; }
+    ptoWeeklyRows.push({ d, n, sp: iS >= 0 ? clean(r[iS]) : '' });
+  });
+  rebuildPtoWeekly();
+});
+let ptoWeeklyRows = [];
+function rebuildPtoWeekly() {         // re-run when "Roster By Date" arrives, so each PTO day counts for the TL of that day
+  if (!ptoWeeklyRows.length && !ptoWeeklyMap.size) return;
+  const m = new Map();
+  ptoWeeklyRows.forEach(({ d, n, sp }) => {
+    sp = supOnDate(n, d, sp);
     const e = m.get(d) || { n: 0, by: {} };
     e.n++; const key = (sp || '—').toLowerCase(); e.by[key] = (e.by[key] || 0) + 1;
     m.set(d, e);
   });
   ptoWeeklyMap = m; ptoWeeklyVer++;
-});
+}
 
 /* QA tab: Analyst Name | Supervisor | CallDate | TicketNumber | Notes | Score | ... */
 const loadQA = () => guard('qa', "Couldn't load the QA tab", async () => {
@@ -4114,11 +4159,10 @@ function buildRecordTable(kind) {
 
   /* Supervisor: use the sheet value if filled, otherwise look the agent up in the schedule (for that date) */
   const withSup = list.map(r => {
-    if (String(r.Supervisor ?? '').trim()) return r;
-    const a = findAgent(r.Name);
-    const d = normalizeDate(r['EST Date']);
-    const row = a ? (d ? rowFor(a, d) : a) : null;
-    return { ...r, Supervisor: row?.Supervisor || '' };
+    const d = normalizeDate(r['EST Date']), sheet = String(r.Supervisor ?? '').trim();
+    const a = findAgent(r.Name), row = a ? (d ? rowFor(a, d) : a) : null;
+    const sp = d ? supAt(r.Name, d, sheet || row?.Supervisor || '') : (sheet || row?.Supervisor || '');   // history for that date wins
+    return sp === sheet && sheet ? r : { ...r, Supervisor: sp };
   });
 
   const rows = withSup.filter(r =>
@@ -4301,7 +4345,8 @@ function buildQA() {
   calMount('qa', buildQA);
   const all = qaList.map((x, qid) => {
     const date = normalizeDate(x.CallDate);
-    return { analyst: String(x['Analyst Name'] ?? '').trim(), supervisor: String(x.Supervisor ?? '').trim(), date, ym: date.slice(0, 7),
+    const analyst = String(x['Analyst Name'] ?? '').trim();
+    return { analyst, supervisor: supOnDate(analyst, date, x.Supervisor), date, ym: date.slice(0, 7),
              ticket: String(x.TicketNumber ?? '').trim(), score: qaPct(x.Score), id: qid };
   }).filter(x => x.ym);
 
@@ -4948,7 +4993,7 @@ function buildMetric() {
     return;
   }
   const I = metricIdx;
-  const supOf = r => (I.sup >= 0 ? r[I.sup] : '') || findAgent(r[I.agent])?.Supervisor || '';
+  const supOf = r => supForLabels(r[I.agent], r[I.month] ? [r[I.month]] : [...metricSel], I.sup >= 0 ? r[I.sup] : '');   // TL at the end of that month
 
   /* Month picker: default = last month in the sheet (same as before) */
   const months = metricMonthList();
@@ -5201,7 +5246,7 @@ function buildMcs() {
   const picked = months.length ? mcsRows.filter(r => mcsSel.has(r[I.month])) : mcsRows;
   const inMonth = mcsSel.size > 1 ? mcsAggregate(picked) : picked;
 
-  const supOf = r => (I.sup >= 0 ? r[I.sup] : '') || findAgent(r[I.agent])?.Supervisor || '';
+  const supOf = r => supForLabels(r[I.agent], r[I.month] ? [r[I.month]] : [...mcsSel], I.sup >= 0 ? r[I.sup] : '');
   const supSel = $('mcsSupervisor'), prevSup = supSel.value;
   const sups = [...new Set((view === 'agent' ? picked : inMonth).map(supOf).filter(Boolean))].sort();
   supSel.innerHTML = `<option>${ALL}</option>` + sups.map(s => `<option>${esc(s)}</option>`).join('');
@@ -5434,7 +5479,7 @@ function lbprrRows() {
   rows.slice(h + 1).forEach(r => {
     const name = clean(r[c.name]), date = parseLoliDate(r[c.date]);
     if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    const o = { name, date, sup: supMap.get(normName(name)) || '', hours: hours.get(normName(name) + '|' + date) || '' };
+    const o = { name, date, sup: supAt(name, date, supMap.get(normName(name)) || ''), hours: hours.get(normName(name) + '|' + date) || '' };
     LBPRR_COLS.forEach(([k]) => o[k] = c[k] >= 0 ? clean(r[c[k]]) : '');
     out.push(o);
   });
@@ -6180,7 +6225,8 @@ function agSumQaHtml() {
   const { a, selYm, multi } = agQaLast;
   const mine = qaList.map((x, id) => {
     const date = normalizeDate(x.CallDate);
-    return { analyst: String(x['Analyst Name'] ?? '').trim(), supervisor: String(x.Supervisor ?? '').trim(), date, ym: date.slice(0, 7),
+    const analyst = String(x['Analyst Name'] ?? '').trim();
+    return { analyst, supervisor: supOnDate(analyst, date, x.Supervisor), date, ym: date.slice(0, 7),
              ticket: String(x.TicketNumber ?? '').trim(), score: qaPct(x.Score), id };
   }).filter(x => x.ym && selYm.includes(x.ym) && normName(x.analyst) === normName(a.name))
     .sort((p, q) => q.date.localeCompare(p.date));              // newest first
@@ -6553,7 +6599,7 @@ function buildWeeklyReportInner() {
   $('wrWeekLbl').textContent = mode === 'week' ? 'Mon ' + wrFmt(mon) + ' – Sun ' + wrFmt(sun) : mode === 'month' ? nd + ' days' : nd + ' day' + (nd === 1 ? '' : 's') + ' · ' + rangeLbl + (wrClip ? ' (limited to ' + WR_MAX + ' days)' : '');
   if (!estData.length) { box.innerHTML = '<div class="empty" style="--c:#6c757d">Schedule data must be loaded first</div>'; $('wrNavLbl').textContent = ''; $('wrDots').innerHTML = ''; return; }
 
-  const ckey = [estData.length, ptoList.length, calledOffList.length, attTimeList.length, qaList.length, dailyAgentRows.length, callDriverRows.length, attPointVer, ptoWeeklyVer, today].join('|');
+  const ckey = [estData.length, ptoList.length, calledOffList.length, attTimeList.length, qaList.length, dailyAgentRows.length, callDriverRows.length, attPointVer, ptoWeeklyVer, [...rosterHist.values()].reduce((n, l) => n + l.length, 0), today].join('|');
   if (wrCache.key !== ckey) { wrCache.key = ckey; wrCache.map.clear(); }
   const idx = { pto: indexRecords(ptoList), att: indexAttendance(calledOffList, attTimeList) };
   const idxCo = indexRecords(calledOffList), idxPto = idx.pto, lck = ALL + '|';
@@ -6570,6 +6616,7 @@ function buildWeeklyReportInner() {
     const d = normalizeDate(x['EST Date']); if (!d) return;
     let sp = String(x.Supervisor ?? '').trim();
     if (!sp) { const ag = findAgent(x.Name); sp = ag ? (rowFor(ag, d).Supervisor || '') : ''; }
+    sp = supAt(x.Name, d, sp);                       // Roster By Date wins for that day
     const code = matchType(ATT_TYPES, x.Reason, ATT_OTHER).code;
     if (!recByDate.has(d)) recByDate.set(d, []);
     recByDate.get(d).push({ sp: sp || '—', late: code === 'LATE' || code === 'LE' });
@@ -6600,10 +6647,14 @@ function buildWeeklyReportInner() {
   const tym = (dLast.slice(0, 7) < today.slice(0, 7) ? dLast : today).slice(0, 7), tymLabel = ssYmLabel(tym);
   const monthFrom = tym + '-01', monthTo = tym + '-31';
   const supNames = uniqueSupervisors().sort((a, b) => a.localeCompare(b));
+  /* per TL: each agent-day / audit counts for whoever the TL was on that date */
+  const attOfSup = (sp, dd) => { let hw = 0, he = 0; estData.forEach(r => { const mine = dd.filter(d => supAt(r.Name, d, r.Supervisor) === sp); if (!mine.length) return; const c = trackerSummary(mine.map(d => attendanceFor(r, d, today, idx))); hw += c.hoursWorked; he += c.hoursExp; }); return { att: he ? hw / he * 100 : null }; };
+  const rosterSupN = new Map(estData.map(r => [normName(r.Name), r.Supervisor]));
+  const qaAvgSup = (from, to, sp) => ssAvg(qaRows.filter(x => x.d >= from && x.d <= to && supAt(x.n, x.d, rosterSupN.get(x.n) || '') === sp).map(x => x.v));
   const bySup = supNames.map(sp => {
-    const rows = estData.filter(r => r.Supervisor === sp), set = new Set(rows.map(r => normName(r.Name))), a = attOf(rows, days);
+    const a = attOfSup(sp, days);
     let co = 0, vl = 0, late = 0; W.perDay.forEach(p => { const x = p.by[sp]; if (p.vlBy) vl += p.vlBy[sp.toLowerCase()] || 0; else if (x) vl += x.vl; co += p.coBy[sp] || 0; late += p.leBy[sp] || 0; });
-    return { sp, att: a.att, late, co, vl, qaWeek: qaAvg(days[0], dLast, set), qaMonth: qaAvg(monthFrom, monthTo, set) };
+    return { sp, att: a.att, late, co, vl, qaWeek: qaAvgSup(days[0], dLast, sp), qaMonth: qaAvgSup(monthFrom, monthTo, sp) };
   });
   const qaMonthTeam = qaAvg(monthFrom, monthTo);
 
@@ -6612,7 +6663,7 @@ function buildWeeklyReportInner() {
   const perAgent = new Map();
   wkQa.forEach(x => { if (!perAgent.has(x.n)) perAgent.set(x.n, []); perAgent.get(x.n).push(x.v); });
   const supOf = new Map(estData.map(r => [normName(r.Name), r.Supervisor]));
-  const topAgents = [...perAgent.entries()].map(([n, l]) => ({ name: display.get(n) || n, sup: supOf.get(n) || '', avg: ssAvg(l), cnt: l.length }))
+  const topAgents = [...perAgent.entries()].map(([n, l]) => ({ name: display.get(n) || n, sup: supAt(n, dLast, supOf.get(n) || '') || '', avg: ssAvg(l), cnt: l.length }))
     .sort((a, b) => b.avg - a.avg || b.cnt - a.cnt || a.name.localeCompare(b.name)).slice(0, 3);
   const qStats = qaQuestionStats(wkQa);
   const topQ = kind => qStats.filter(q => q[kind] > 0).sort((a, b) => b[kind] - a[kind] || (kind === 'no' ? b.rate - a.rate : b.yrate - a.yrate) || a.n - b.n).slice(0, 5);
@@ -6920,12 +6971,17 @@ function buildTracker() {
   const sup = $('trackerSupervisor').value;
   const q = up($('trackerSearch').value);
 
+  /* an agent shows under every TL they had during the month, and only the days under the picked TL are counted */
   const roster = estData
-    .filter(r => sup === ALL || r.Supervisor === sup)
+    .filter(r => sup === ALL || days.some(d => supAt(r.Name, d, r.Supervisor) === sup))
+    .map(r => ({ ...r, Supervisor: sup === ALL ? supAt(r.Name, days[days.length - 1] > today ? today : days[days.length - 1], r.Supervisor) : sup }))
     .sort((a, b) => a.Name.localeCompare(b.Name));
 
   const idx = { pto: indexRecords(ptoList), att: indexAttendance(calledOffList, attTimeList) };
-  const monthOf = r => days.map(date => attendanceFor(r, date, today, idx));
+  const monthOf = r => days.map(date => {
+    const a = attendanceFor(findAgent(r.Name) || r, date, today, idx);
+    return sup === ALL || supAt(r.Name, date, findAgent(r.Name)?.Supervisor || r.Supervisor) === sup ? a : { ...a, kind: 'off', exp: 0, worked: 0 };
+  });
 
   body.innerHTML = trackerGridHtml(roster.filter(r => !q || up(r.Name).includes(q)), monthOf, days, today);
 }
@@ -6942,7 +6998,8 @@ function downloadTracker() {
 
   const idx = { pto: indexRecords(ptoList), att: indexAttendance(calledOffList, attTimeList) };
   const roster = estData
-    .filter(r => (sup === ALL || r.Supervisor === sup) && (!q || up(r.Name).includes(q)))
+    .filter(r => (sup === ALL || days.some(d => supAt(r.Name, d, r.Supervisor) === sup)) && (!q || up(r.Name).includes(q)))
+    .map(r => ({ ...r, Supervisor: sup === ALL ? supAt(r.Name, days[days.length - 1] > today ? today : days[days.length - 1], r.Supervisor) : sup }))
     .sort((a, b) => a.Name.localeCompare(b.Name));
 
   const cellText = x => x.kind === 'present' ? 'P'
@@ -6959,7 +7016,8 @@ function downloadTracker() {
 
   const infos = [];
   roster.forEach(r => {
-    const info = days.map(d => attendanceFor(r, d, today, idx)), c = trackerSummary(info);
+    const base = findAgent(r.Name) || r;
+    const info = days.map(d => { const a = attendanceFor(base, d, today, idx); return sup === ALL || supAt(r.Name, d, base.Supervisor) === sup ? a : { ...a, kind: 'off', exp: 0, worked: 0 }; }), c = trackerSummary(info);
     infos.push(info);
     rows.push([r.Name, r.Supervisor, trackerShiftInfo(info).text, c.expected, c.present, c.partial, c.absent, c.leave,
                trackerPct(c), c.hoursWorked.toFixed(1), c.hoursExp.toFixed(1), ...info.map(cellText)]);
@@ -7096,19 +7154,21 @@ function lvIdx() {   // same attendance index the Attendance tracker uses (Atten
   if (lvAttIdx.k !== k) lvAttIdx = { k, idx: { pto: indexRecords(ptoList), att: indexAttendance(calledOffList, attTimeList) } };
   return lvAttIdx.idx;
 }
-function lvDay(date, rows, idxCo, idxPto, ck, withLate = false) {
+function lvDay(date, rows, idxCo, idxPto, ck, withLate = false, supF = ALL) {
   const todayStr = ymd(estNow());
   if (date > todayStr) return { date, co: [], vl: [], late: [], le: [], sched: 0, sb: {}, cb: {}, vb: {}, lb: {}, eb: {} };   // only today and earlier days are counted (not cached, so it counts once the day arrives)
   const mk = ck + '|' + date + (withLate ? '|L' : '');
-  const dk = [estData.length, ptoList.length, calledOffList.length, attTimeList.length, loliInfo.lastDate || ''].join('|');
+  const dk = [estData.length, ptoList.length, calledOffList.length, attTimeList.length, loliInfo.lastDate || '', [...rosterHist.values()].reduce((n, l) => n + l.length, 0)].join('|');
   if (lvCache.dk !== dk) { lvCache.dk = dk; lvCache.map.clear(); }
   if (lvCache.map.has(mk)) return lvCache.map.get(mk);
   const co = [], vl = [], late = [], le = [], sb = {}, cb = {}, vb = {}, lb = {}, eb = {}; let sched = 0;
   const aidx = withLate ? lvIdx() : null;
   rows.forEach(r => {
     if (isOff(shiftFor(r, date))) return;
+    const sp = supAt(r.Name, date, r.Supervisor) || '—';         // TL on that day
+    if (supF !== ALL && sp !== supF) return;
     sched++;
-    const sp = r.Supervisor || '—'; sb[sp] = (sb[sp] || 0) + 1;
+    sb[sp] = (sb[sp] || 0) + 1;
     const key = normName(r.Name) + '|' + date, p = idxPto.get(key);
     if (p) { if (matchType(PTO_TYPES, p.Reason, { ...PTO_OTHER, label: p.Reason || 'Leave' }).code === 'VL') { vl.push(r.Name); vb[sp] = (vb[sp] || 0) + 1; } return; }
     const c = idxCo.get(key);
@@ -7199,7 +7259,7 @@ function buildLeaveTrend() {
   if (!estData.length) { $('lvChart').innerHTML = '<div class="empty" style="--c:#6c757d">Schedule data must be loaded first</div>'; $('lvTable').tHead.innerHTML = ''; $('lvTable').tBodies[0].innerHTML = ''; $('lvTableTitle').textContent = ''; return; }
 
   const sup = $('lvSupervisor').value, q = up($('lvSearch').value);
-  const rows = estData.filter(r => (sup === ALL || r.Supervisor === sup) && (!q || up(r.Name).includes(q)));
+  const rows = estData.filter(r => !q || up(r.Name).includes(q));          // the supervisor filter is applied per day inside lvDay
   const idxCo = indexRecords(calledOffList), idxPto = indexRecords(ptoList);
   const ck = sup + '|' + q;
   const dim = (y, m) => new Date(y, m, 0).getDate();
@@ -7228,7 +7288,7 @@ function buildLeaveTrend() {
       dates = Array.from({ length: dim(yy, mm) }, (_, i) => ymd(new Date(yy, mm - 1, i + 1)));
     }
     dayItems = dates.map((date, i) => {
-      const dt = parseYMD(date), d = lvDay(date, rows, idxCo, idxPto, ck, true);
+      const dt = parseYMD(date), d = lvDay(date, rows, idxCo, idxPto, ck, true, sup);
       const first = dt.getDate() === 1 || i === 0;
       return { date, lbl: (range || week) && first ? dt.toLocaleDateString('en-US', { month: 'short' }) + ' ' + dt.getDate() : String(dt.getDate()), sub: dayName(date).slice(0, 2), bold: date === today, co: d.co.length, vl: d.vl.length, late: d.late.length, le: d.le.length, sched: d.sched, names: d, by: lvDayBy(d), title: dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) };
     });
@@ -7242,7 +7302,7 @@ function buildLeaveTrend() {
     scope = String(yy);
     items = Array.from({ length: 12 }, (_, i) => {
       let co = 0, vl = 0, late = 0, le = 0, sched = 0; const by = {};
-      for (let d = 1; d <= dim(yy, i + 1); d++) { const x = lvDay(ymd(new Date(yy, i, d)), rows, idxCo, idxPto, ck, true); co += x.co.length; vl += x.vl.length; late += x.late.length; le += x.le.length; sched += x.sched; lvMergeBy(by, lvDayBy(x)); }
+      for (let d = 1; d <= dim(yy, i + 1); d++) { const x = lvDay(ymd(new Date(yy, i, d)), rows, idxCo, idxPto, ck, true, sup); co += x.co.length; vl += x.vl.length; late += x.late.length; le += x.le.length; sched += x.sched; lvMergeBy(by, lvDayBy(x)); }
       return { lbl: ssMonShort(`${yy}-${pad(i + 1)}`), sub: '', bold: `${yy}-${pad(i + 1)}` === today.slice(0, 7), co, vl, late, le, sched, by, title: ssYmLabel(`${yy}-${pad(i + 1)}`) };
     });
   }
@@ -7703,7 +7763,7 @@ const ssCmp = (x, y, dir) => {                                    // blanks / No
 
 function ssFullQa(yms, sup, q) {
   const table = $('ssQaTable'), multi = yms.length > 1;
-  const rows = qaList.map(x => ({ analyst: String(x['Analyst Name'] ?? '').trim(), supervisor: String(x.Supervisor ?? '').trim(), date: normalizeDate(x.CallDate), score: qaPct(x.Score), ticket: String(x.TicketNumber ?? '').trim() }))
+  const rows = qaList.map(x => { const analyst = String(x['Analyst Name'] ?? '').trim(), date = normalizeDate(x.CallDate); return ({ analyst, supervisor: supOnDate(analyst, date, x.Supervisor), date, score: qaPct(x.Score), ticket: String(x.TicketNumber ?? '').trim() }); })
     .filter(x => x.date && yms.includes(x.date.slice(0, 7)) && (sup === ALL || x.supervisor === sup) && (!q || up(`${x.analyst} ${x.ticket}`).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || a.analyst.localeCompare(b.analyst));
   const avgOf = l => { const n = l.filter(x => x.score != null); return n.length ? n.reduce((t, x) => t + x.score, 0) / n.length : null; };
@@ -7725,8 +7785,9 @@ function ssFullQa(yms, sup, q) {
 function ssFullMetric(yms, sup, q) {
   const table = $('ssMetricTable'), meta = 'ssMetricMeta';
   if (!metricHeads.length) { table.tHead.innerHTML = ''; table.tBodies[0].innerHTML = '<tr><td>No performance stack ranking data loaded</td></tr>'; ssMeta(meta, [['👤 Agents', 0], ['📊 Average total', '—']]); return; }
-  const I = metricIdx, supOf = r => (I.sup >= 0 ? r[I.sup] : '') || findAgent(r[I.agent])?.Supervisor || '';
+  const I = metricIdx;
   const months = metricMonthList(), labels = months.filter(l => yms.some(t => ssMonthMatches(l, t)));
+  const supOf = r => supForLabels(r[I.agent], r[I.month] ? [r[I.month]] : labels, I.sup >= 0 ? r[I.sup] : '');
   const inMonth = metricRows.filter(r => !months.length || labels.includes(r[I.month]));
   const data = labels.length > 1 ? metricAggregate(inMonth) : inMonth;
   const rows = data.filter(r => (sup === ALL || supOf(r) === sup) && (!q || up(r[I.agent]).includes(q)));
@@ -7772,7 +7833,7 @@ function ssFullMcs(yms, sup, q) {
   const labels = months.filter(l => yms.some(t => ssMonthMatches(l, t)));
   const picked = months.length ? mcsRows.filter(r => labels.includes(r[I.month])) : mcsRows;
   const inMonth = labels.length > 1 ? mcsAggregate(picked) : picked;
-  const supOf = r => (I.sup >= 0 ? r[I.sup] : '') || findAgent(r[I.agent])?.Supervisor || '';
+  const supOf = r => supForLabels(r[I.agent], r[I.month] ? [r[I.month]] : labels, I.sup >= 0 ? r[I.sup] : '');
   const rows = inMonth.filter(r => (sup === ALL || supOf(r) === sup) && (!q || up(r[I.agent]).includes(q)));
   const sc = ssFullSortSt.mcs, col = sc.col == null ? I.agent : sc.col, dir = sc.asc ? 1 : -1;
   if (col >= 0) rows.sort((a, b) => ssCmp(metricVal(a[col]), metricVal(b[col]), dir));
@@ -7854,7 +7915,7 @@ function buildScoreSummary() {
   const supSel = $('ssSupervisor');
   if (ssPendingSup && supSel.options.length > 1) { if ([...supSel.options].some(o => o.value === ssPendingSup)) supSel.value = ssPendingSup; ssPendingSup = ''; }   // supervisor from a shared link
   const sup = supSel.value, q = up($('ssSearch').value);
-  const bySup = estData.filter(r => sup === ALL || r.Supervisor === sup);
+  const bySup = rosterUnder(sup, monthRefDate([...ssSel].sort().pop() || today.slice(0, 7)));   // TL at the end of the latest ticked month
 
   const data = bySup
     .filter(r => !q || up(r.Name).includes(q))
@@ -7971,7 +8032,7 @@ function buildScoreSummary() {
     `<div class="panel"><h3>🏆 Avg Stack Ranking total</h3>${bars('total', '#28a745', '')}</div>`;
 
   /* Current-month scorecard: always this month, whatever months are ticked above */
-  buildSsCurrent(bySup, q, idx, today);
+  buildSsCurrent(rosterUnder(sup, today), q, idx, today);   // current month: TL as of today
   ssUrlWrite();
 
 }
