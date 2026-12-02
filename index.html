@@ -1619,7 +1619,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
           <li>Hours Worked = the lower of (Shift Length − Late Minutes − Early Leave Minutes) and the total logged-in hours</li>
           <li>Only time between the scheduled shift start and end counts; time logged before the start or after the end is not counted</li>
           <li>Every minute late, left early or logged out during the shift reduces the hours and tags the day (amber); there is no grace period</li>
-          <li>Any logged-out time during the shift is tagged Short Hours (a difference of 2 minutes or less is treated as rounding)</li>
+          <li>Any logged-out time during the shift is tagged Short Hours (only hours and minutes count; the sheet's seconds are rounded up to the next minute)</li>
           <li>Called Off and NCNS count as expected hours with 0 hours worked</li>
         </ul></div>
       <div class="vm-sec">💡 Calendar colors indicate attendance status (Present, Late/Left Early, Called Off/NCNS, Leave, OFF, and Upcoming).</div>
@@ -6273,16 +6273,16 @@ function attendanceFor(r, date, today, idx) {
       const sh = sheet ? (sheet.hours != null ? sheet.hours : sheet.short != null ? exp - sheet.short : null) : null;
       if (sh != null) {
         const outside = (act.login != null ? Math.max(0, clockDiff(p0[0], act.login)) : 0) + (act.logout != null ? Math.max(0, clockDiff(act.logout, p0[1])) : 0);
-        let lgO = Math.max(0, Math.min(winO, sh - outside / 60));
-        /* The sheet counts seconds but the log-in / log-out are read in whole minutes: a difference of 2 minutes or less is rounding, not time logged out */
-        if ((winO - lgO) * 60 <= 2) lgO = winO;
-        if (shortIdx.has(normName(r.Name) + '|' + date) && (winO - lgO) * 60 > 0) { x.shortDisputed = true; lgO = winO; }   // approved short hours dispute: no lost hours that day
-        const gapO = Math.round((winO - lgO) * 60);
+        /* Only hours and minutes count: the sheet's hours are rounded UP to the next minute (10:39:15 = 10:40), because the log-in / log-out are read in whole minutes */
+        const shMin = Math.ceil(sh * 60 - 1e-6), winMin = Math.round(winO * 60);
+        let lgMin = Math.max(0, Math.min(winMin, shMin - outside));
+        if (shortIdx.has(normName(r.Name) + '|' + date) && winMin - lgMin > 0) { x.shortDisputed = true; lgMin = winMin; }   // approved short hours dispute: no lost hours that day
+        const lgO = lgMin / 60, gapO = winMin - lgMin;
         rawLg = lgO; gapRaw = gapO > 0 ? gapO : 0;           // what happened, before the extra time is applied
         coverGap = Math.min(gapO, Math.max(0, ext - coverLate));        // the extra time covers the short hours
         const gap = gapO - coverGap;
         lg = Math.max(0, win - gap / 60);
-        gapC = gap > 0 ? gap : 0;            // any time logged out during the shift (no leeway; 2 minutes or less is rounding)
+        gapC = gap > 0 ? gap : 0;            // any time logged out during the shift (no leeway; the sheet's seconds are rounded up to the next minute)
       }
       x.loggedHrs = lg;
       x.gapMin = gapC;
@@ -6429,7 +6429,7 @@ function buildShortIndex(rows) {
 /* The log-in / log-out dispute only makes sense when the log-in / log-out themselves cost hours (late, left early, missing times).
    When the whole shortfall is time logged out DURING the shift (Short hours) the times are right, so only the lost-hours dispute is offered. */
 const canDispute = x => ['present', 'partial', 'absent'].includes(x.kind) && x.exp > 0 && (x.worked / x.exp) * 100 < 99.95
-  && !(x.gapMin > 0 && (x.exp - x.worked) * 60 - x.gapMin <= 2);
+  && !(x.gapMin > 0 && (x.exp - x.worked) * 60 - x.gapMin < 0.5);
 
 /* One pop-up for every form: the Google Form sits in a frame, with the page's reminder note (if it has one) above it */
 function openPopupForm(title, url, noteHtml) {
@@ -7360,7 +7360,7 @@ function buildTracker() {
   const LEG = [
     ['present', 'Present', 'Shift completed and attendance recorded'],
     ['upcoming', 'Upcoming', 'Scheduled shift has not been completed yet'],
-    ['partial', 'Late / Left Early', `Any minute late, a log-out before the shift end, or logged-in hours short (a difference of 2 minutes or less is treated as rounding) (* indicates an estimated half shift)`],
+    ['partial', 'Late / Left Early', `Any minute late, a log-out before the shift end, or logged-in hours short (only hours and minutes count; the sheet's seconds are rounded up to the next minute) (* indicates an estimated half shift)`],
     ['absent', 'Called Off / NCNS', 'Scheduled shift not worked (NCNS is automatically tagged when later LOLI Actual data exists but no attendance is recorded for the scheduled day)'],
     ['leave', 'Leave', 'Approved leave (VL)'],
     ['off', 'OFF', 'Scheduled day off']
