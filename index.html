@@ -1373,7 +1373,6 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
       <div class="sm-label" role="presentation">Attendance</div>
       <a class="tab-btn" href="#attendanceFormTab" data-tab="attendanceFormTab" data-title="Attendance form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5M22 8l-5 5"/></svg><span>Attendance</span></a>
       <a class="tab-btn" href="#attendanceTimeFormTab" data-tab="attendanceTimeFormTab" data-title="Late / Left early time form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Late / early time</span></a>
-      <a class="tab-btn" href="#ptoFormTab" data-tab="ptoFormTab" data-title="PTO update form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg><span>PTO update</span></a>
       <div class="sm-label" role="presentation">Disputes</div>
       <a class="tab-btn" href="#disputeFormTab" data-tab="disputeFormTab" data-title="Log-in / Log-out dispute form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Log-in / log-out dispute</span></a>
       <div class="sm-label" role="presentation">Dashboard</div>
@@ -1643,7 +1642,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 
 <!-- ============ LEAVES ============ -->
 <section class="tab-panel" id="ptoTab" hidden>
-  <div class="view-hint">🏖️ Leave (PTO) records submitted through the PTO update form: agent, date, reason and supervisor.<br>Pick a date or click All Dates, and click a column title to sort.</div>
+  <div class="view-hint">🏖️ Leave (PTO) records: agent, date, reason and supervisor.<br>Pick a date or click All Dates, and click a column title to sort.</div>
   <div class="controls">
     <span class="per-host" id="ptoPerHost"></span>
     <select id="ptoSupervisor" onchange="buildRecordTable('pto')"><option>All Supervisors</option></select>
@@ -1864,7 +1863,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
       <div class="vm-sec">⏰ Actual log-in / log-out times are sourced from the LOLI Actual sheet. 📝 Late/Early Time Form submissions take priority, and ✅ approved disputes override previous records.</div>
       <div class="vm-sec">📈 Attendance % = Hours Worked ÷ Hours Expected, using the same rules as the Performance → Attendance Tracker.</div>
       <div class="vm-sec">⏱️ Hours Worked = the lower of (Shift Length − Minutes Late − Minutes Left Early) and the total logged-in hours.</div>
-      <div class="vm-sec">🕒 Only time between the scheduled shift start and end counts. Every minute late, left early or logged out during the shift reduces the hours and tags the day (amber); there is no grace period.</div>
+      <div class="vm-sec">🕒 Only time between the scheduled shift start and end counts. Every minute late, left early or logged out during the shift reduces the hours and tags the day (amber), except up to 5 minutes late, which is given as leeway (6 minutes or more counts in full).</div>
       <div class="vm-sec">🚫 Leave, OFF, and Upcoming days are excluded from the Attendance % calculation.</div>
       <div class="vm-sec">❌ Called Off and NCNS count as expected hours with 0 hours worked.</div>
       <div class="vm-sec">📅 Calendar colors indicate each day's attendance status.</div>
@@ -2189,20 +2188,6 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   <div class="panel" id="disputeFormBox"></div>
 </section>
 
-<section class="tab-panel" id="ptoFormTab" hidden>
-  <div class="view-hint">🏖️ Submit PTO updates directly from the dashboard.<br>They appear on Leaves and count as leave in the attendance pages.</div>
-  <div class="note green" style="padding:15px;box-shadow:var(--shadow)">
-    <h3 style="color:#1b7f3b">📋 PTO Reminder</h3>
-    <p style="margin:0">
-      Please verify the <b>Agent Name, PTO Date (EST) and Reason</b> before submitting.
-      If corrections are needed after submission, notify <b>Manilyn</b> so the dashboard remains accurate.
-    </p>
-  </div>
-  <div class="panel">
-    <iframe src="https://docs.google.com/forms/d/e/1FAIpQLSfuk7R2oLp9f3dazMwiQkHEX2n4eF09Zrei2W2O1dP8-xlCKQ/viewform?embedded=true" width="100%" height="1200"></iframe>
-  </div>
-</section>
-
 <section class="tab-panel" id="announcementFormTab" hidden>
   <div class="view-hint">📢 Submit dashboard announcements and reminders.<br>They appear on the Dashboard and the Announcements page.</div>
   <div class="panel">
@@ -2470,7 +2455,7 @@ function sortBy(view, col) {
    TABS
    ===================================================================== */
 /* Every form page opens as a pop-up over the page you are on (not as its own page) */
-const FORM_POPUP_TABS = new Set(['attendanceFormTab', 'attendanceTimeFormTab', 'disputeFormTab', 'ptoFormTab', 'announcementFormTab']);
+const FORM_POPUP_TABS = new Set(['attendanceFormTab', 'attendanceTimeFormTab', 'disputeFormTab', 'announcementFormTab']);
 function showTab(id) {
   if (FORM_POPUP_TABS.has(id)) {
     if (!document.querySelector('.tab-panel:not([hidden])')) showTab('lookupTab');      // opened straight from a link: show a page behind the pop-up
@@ -6005,6 +5990,7 @@ function downloadLbprr() {
    late / early is ignored; beyond that the day is counted as Late / Left early and the
    minutes are deducted from the hours worked. */
 const LOLI_GRACE_MIN = 10;
+const TRACKER_LATE_LEEWAY_MIN = 5;      // Attendance tracker tab only: up to this many minutes late is not tagged Late (more than this: the full minutes count)
 const NCNS_AUTO_FROM = '2026-11-01';   // auto-NCNS only applies from this date on; earlier dates are never auto-tagged
 function parseLoliDate(v) {
   const s = clean(v);
@@ -6225,7 +6211,7 @@ function attendanceBase(r, date, today, idx) {
 }
 
 /* Adds minutes missed, hours expected and hours worked to each day */
-function attendanceFor(r, date, today, idx) {
+function attendanceFor(r, date, today, idx, leeway = 0) {      // leeway = minutes late that are forgiven (only the Attendance tracker tab passes it)
   const x = attendanceBase(r, date, today, idx);
   const exp = shiftHours(x.shift);
   const rec = idx.att.get(normName(r.Name) + '|' + date);
@@ -6247,7 +6233,9 @@ function attendanceFor(r, date, today, idx) {
     const ended = shiftEnded(x.shift, date, today);
     /* Without a dispute, the sheet's own Minutes Late / Minutes Early are used; otherwise they are worked out from the times */
     const sheet = loli && !dsp ? loli : null;
-    const late = sheet && sheet.late != null ? sheet.late : act.login != null ? Math.max(0, clockDiff(act.login, p0[0])) : 0;
+    const lateRaw = sheet && sheet.late != null ? sheet.late : act.login != null ? Math.max(0, clockDiff(act.login, p0[0])) : 0;
+    const late = lateRaw > leeway ? lateRaw : 0;                      // leeway: up to N minutes late is ignored; beyond it the full minutes count
+    const lateForgiven = lateRaw - late;                              // minutes late that were forgiven (also not treated as logged-out time)
     const earlyAll = sheet && sheet.early != null ? sheet.early : act.logout != null ? Math.max(0, clockDiff(p0[1], act.logout)) : 0;
     const early = ended || dsp?.logout != null ? earlyAll : 0;           // a final logout only counts once the shift is over
     /* Extra time logged AFTER the shift end (out at 8:15 PM on an 8:00 PM shift) covers the SHORT HOURS only (time logged out during the shift); lateness is never covered */
@@ -6275,7 +6263,7 @@ function attendanceFor(r, date, today, idx) {
         const outside = (act.login != null ? Math.max(0, clockDiff(p0[0], act.login)) : 0) + (act.logout != null ? Math.max(0, clockDiff(act.logout, p0[1])) : 0);
         /* Only hours and minutes count: the sheet's hours are rounded UP to the next minute (10:39:15 = 10:40), because the log-in / log-out are read in whole minutes */
         const shMin = Math.ceil(sh * 60 - 1e-6), winMin = Math.round(winO * 60);
-        let lgMin = Math.max(0, Math.min(winMin, shMin - outside));
+        let lgMin = Math.max(0, Math.min(winMin, shMin + lateForgiven - outside));
         if (shortIdx.has(normName(r.Name) + '|' + date) && winMin - lgMin > 0) { x.shortDisputed = true; lgMin = winMin; }   // approved short hours dispute: no lost hours that day
         const lgO = lgMin / 60, gapO = winMin - lgMin;
         rawLg = lgO; gapRaw = gapO > 0 ? gapO : 0;           // what happened, before the extra time is applied
@@ -7360,7 +7348,7 @@ function buildTracker() {
   const LEG = [
     ['present', 'Present', 'Shift completed and attendance recorded'],
     ['upcoming', 'Upcoming', 'Scheduled shift has not been completed yet'],
-    ['partial', 'Late / Left Early', `Any minute late, a log-out before the shift end, or logged-in hours short (only hours and minutes count; the sheet's seconds are rounded up to the next minute) (* indicates an estimated half shift)`],
+    ['partial', 'Late / Left Early', `More than 5 minutes late (up to 5 minutes is not tagged), any minute left early, a log-out before the shift end, or logged-in hours short (only hours and minutes count; the sheet's seconds are rounded up to the next minute) (* indicates an estimated half shift)`],
     ['absent', 'Called Off / NCNS', 'Scheduled shift not worked (NCNS is automatically tagged when later LOLI Actual data exists but no attendance is recorded for the scheduled day)'],
     ['leave', 'Leave', 'Approved leave (VL)'],
     ['off', 'OFF', 'Scheduled day off']
@@ -7369,7 +7357,7 @@ function buildTracker() {
     '<div class="ti-title">🎨 Attendance Status Legend</div>' +
     LEG.map(([k, label, desc]) => `<div class="ti-row"><span class="trk-chip st-${k}">${TRACKER_STATUS[k].icon} ${label}</span><span class="ti-desc">${esc(desc)}</span></div>`).join('') +
     '<div class="ti-title" style="margin-top:12px">💡 What will this cost me?</div>' +
-    '<div class="ti-row"><span class="ti-desc">Every minute late or left early is deducted from that day\'s attendance %, (there is no grace period: any minute late, left early or logged out tags the day). Example: 10 minutes late on an 11-hour shift is about −1.5% for that day (about −1.9% on a 9-hour shift). A day at 95% or higher shows green.</span></div>' +
+    '<div class="ti-row"><span class="ti-desc">Every minute late or left early is deducted from that day\'s attendance %. There is a 5-minute leeway for lateness: up to 5 minutes late is not tagged or deducted, but 6 minutes or more counts in full (left early and logged out time have no leeway). Example: 10 minutes late on an 11-hour shift is about −1.5% for that day (about −1.9% on a 9-hour shift). A day at 95% or higher shows green.</span></div>' +
     '<div class="ti-title" style="margin-top:12px">📋 Data Summary</div>' +
     `<div class="ti-sum"><span title="Log-in / log-out rows read from the LOLI Actual tab">🕘 LOLI Actual: ${loliInfo.rows} records</span>` +
     `<span>${rosterN} of ${estData.length} agents matched</span>` +
@@ -7394,7 +7382,7 @@ function buildTracker() {
 
   const idx = { pto: indexRecords(ptoList), att: indexAttendance(calledOffList, attTimeList) };
   const monthOf = r => days.map(date => {
-    const a = attendanceFor(findAgent(r.Name) || r, date, today, idx);
+    const a = attendanceFor(findAgent(r.Name) || r, date, today, idx, TRACKER_LATE_LEEWAY_MIN);
     return sup === ALL || supAt(r.Name, date, findAgent(r.Name)?.Supervisor || r.Supervisor) === sup ? a : { ...a, kind: 'off', exp: 0, worked: 0 };
   });
 
@@ -7432,7 +7420,7 @@ function downloadTracker() {
   const infos = [];
   roster.forEach(r => {
     const base = findAgent(r.Name) || r;
-    const info = days.map(d => { const a = attendanceFor(base, d, today, idx); return sup === ALL || supAt(r.Name, d, base.Supervisor) === sup ? a : { ...a, kind: 'off', exp: 0, worked: 0 }; }), c = trackerSummary(info);
+    const info = days.map(d => { const a = attendanceFor(base, d, today, idx, TRACKER_LATE_LEEWAY_MIN); return sup === ALL || supAt(r.Name, d, base.Supervisor) === sup ? a : { ...a, kind: 'off', exp: 0, worked: 0 }; }), c = trackerSummary(info);
     infos.push(info);
     rows.push([r.Name, r.Supervisor, trackerShiftInfo(info).text, c.expected, c.present, c.partial, c.absent, c.leave,
                trackerPct(c), c.hoursWorked.toFixed(1), c.hoursExp.toFixed(1), ...info.map(cellText)]);
