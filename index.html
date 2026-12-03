@@ -3316,7 +3316,6 @@ function buildAutoRank() {
   }
   const sup = supSel.value || ALL, q = up($('arSearch').value);
   /* Past months: the points already stored in the Stack Ranking tab (as your Excel scored them). The current month is calculated live. */
-  const curYm = arMonths[arMonths.length - 1];
   const sCol = {}; [['att', 'attendance'], ['qa', 'call and ticket quality'], ['fcr', 'fcr'], ['wr', 'work rate'], ['mis', 'misroute rate'], ['total', 'total']].forEach(([c, h]) => { sCol[c] = metricHeads.findIndex(x => x.toLowerCase().trim() === h); });
   const sheetBy = new Map();
   if (metricIdx.agent >= 0 && metricIdx.month >= 0) metricRows.forEach(r => {
@@ -3434,22 +3433,6 @@ function buildAutoRank() {
   $('arWarn').hidden = !warn.length; $('arWarn').textContent = '⚠️ ' + warn.join(' ');
 }
 
-function arCopy() {
-  if (!arRows.length) { toast('Nothing to copy'); return; }
-  const num = v => v == null ? '' : v;
-  const tsv = arRows.map(a => [a.name, ...AR_COLS.map(([k]) => num(a.pts[k])), num(a.total)].join('\t')).join('\n');
-  (navigator.clipboard ? navigator.clipboard.writeText(tsv) : Promise.reject()).then(() => toast(`Copied ${arRows.length} agents - paste into Google Sheets`), () => toast('Could not copy'));
-}
-function arDownload() {
-  if (!arRows.length) { toast('Nothing to download'); return; }
-  const cell = v => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const head = ['Agent Name', 'Supervisor', 'Attendance %', 'Attendance pts', 'Call & Ticket Quality %', 'Call & Ticket Quality pts', 'FCR %', 'FCR pts', 'Misroute Rate %', 'Misroute Rate pts', 'Work Rate %', 'Work Rate pts', 'TOTAL', 'Rank', 'Attendance source'];
-  const lines = [head, ...arRows.map(a => [a.name, a.sup, ...AR_COLS.flatMap(([k, , , d]) => [a.v[k] == null || (k === 'att' && arHideAttPct) ? '' : a.v[k].toFixed(d), a.pts[k]]), a.total, a.rank, a.attSheet ? 'Stack Ranking tab' : a.v.att == null ? '' : 'Dashboard'])];
-  const blob = new Blob(['\uFEFF' + lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `stack-ranking-${arLabel.replace(/[^\w]+/g, '-')}.csv`;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 
 const TAB_RENDERERS = {
@@ -4514,7 +4497,6 @@ function buildRosterView() {
     const sum = trackerSummary(est);
     const tds = cells.map(c => {
       const p = parseShift(c.shift), off = !p;
-      const len = p ? (p[1] <= p[0] ? p[1] + 1440 - p[0] : p[1] - p[0]) : 0;
       const text = off ? 'OFF' : ph ? `${short12(phHHMM(c.estDate || c.date, p[0]))}-${short12(phHHMM(c.estDate || c.date, p[1]))}` : `${short12(toHHMM(p[0]))}-${short12(toHHMM(p[1]))}`;
       const nid = c.note ? noteList.push({ name: r.Name, date: c.date, note: c.note }) : 0;
       const tip = actualTip(c.att) + (c.note ? '\n📝 ' + c.note : '');
@@ -7470,7 +7452,7 @@ document.addEventListener('keydown', e => {
 function buildTracker() {
   const body = $('trackerBody');
   const trkSingle = trkSync();
-  const tv = $('trackerView').value, pre = perIsPreset(tv);
+  const tv = $('trackerView').value;
   const rg = tv === 'range';
   $('trackerPrev').hidden = $('trackerNext').hidden = !trkSingle;
   $('trackerMonth').hidden = tv !== 'month'; $('trackerRangeBox').hidden = !rg; $('trackerWeek').hidden = true; $('trackerPerDate').hidden = true; $('trackerWeekLbl').hidden = !rg;
