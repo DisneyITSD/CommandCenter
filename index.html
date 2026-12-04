@@ -2340,7 +2340,9 @@ const FLAG = {
 };
 const pad = n => String(n).padStart(2, '0');
 const up = s => (s ?? '').toString().trim().toUpperCase();
-const normName = s => up(s).replace(/,/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+/* Names compare without accents and survive garbled encoding: "Acuña", "Acuna" and "AcuÃ±a" are the same agent */
+const fixMojibake = s => { s = String(s ?? ''); if (!/[ÃÂ]/.test(s)) return s; try { return decodeURIComponent(escape(s)); } catch (e) { return s; } };
+const normName = s => up(fixMojibake(s)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/,/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isOff = shift => !shift || up(shift) === 'OFF';
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
