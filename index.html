@@ -2214,7 +2214,7 @@ const SHEET_ID = '13whMJorFWHuylEfFDwbB30yobPtQ_G3EfAZtv040kQE';
 const sheetUrl = gid => `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&gid=${gid}`;
 const scheduleUrl = gid => sheetUrl(gid) + '&headers=1';
 /* Paste the number after "gid=" from the LOLI Actual tab's address bar here (most reliable). Empty = find the tab by its name. */
-const LOLI_GID = '74611449';
+const LOLI_GID = '344855827';
 
 /* LBPRR tab: Agent Name | Shift Date | Break | Overbreak | Lunch | Overlunch | Restroom | Project.
    Paste the number after "gid=" from the LBPRR tab's address bar here (most reliable). Empty = find the tab by its name. */
@@ -2637,6 +2637,7 @@ async function loadAttendance() {
     shortIdx = buildShortIndex(shortRows);
     loadErrors.dispute = disputeInfo.error ? `Couldn't load the dispute form responses (${disputeInfo.error}) - check DISPUTE_GID and sharing`
                        : disputeInfo.noStatus ? 'Disputes need approval but the response tab has no "Approval Status" column - add it next to the form columns' : '';
+    loliRows = convertRawLoli(loliRows);
     loliIdx = buildLoliIndex(loliRows);
     loliRaw = loliRows;
     lbprrError = '';
@@ -6199,6 +6200,59 @@ function parseLoliClock(v) {
   if (ap === 'P' && h < 12) h += 12;
   if (ap === 'A' && h === 12) h = 0;
   return h * 60 + +m[2];
+}
+/* ---------- Raw log-in / log-out export pasted straight into the "LOLI Actual" tab ----------
+   Raw layout (one row per session):  Agent Name (ID) | Login Date | Logout Date | Duration   (times in EST)
+   It is turned into one row per agent per shift with the headers the rest of the code already reads:
+   Agent Name | Date | Actual First Login | Actual Final Logout | Total Logged-in Hours
+   Sessions of the same agent belong to one shift when the gap between a logout and the next login is at most
+   LOLI_SHIFT_GAP_HOURS (breaks, lunch, a re-login after a disconnect). The "(ID)" is dropped from the name.
+   Any other layout is returned untouched. */
+const LOLI_SHIFT_GAP_HOURS = 5;
+function convertRawLoli(rows) {
+  const h = rows.findIndex(r => r.some(x => /^agent name/i.test(clean(x))) && r.some(x => /log.?in date/i.test(clean(x))) && r.some(x => /log.?out date/i.test(clean(x))));
+  if (h < 0) return rows;
+  const ci = re => rows[h].findIndex(x => re.test(clean(x)));
+  const cn = ci(/^agent name/i), cin = ci(/log.?in date/i), cout = ci(/log.?out date/i);
+  const stamp = v => {                                   // "12/01/2026 09:00:03" (m/d/yyyy h:mm[:ss] [AM|PM]) or "2026-12-01 09:00:03"
+    const s = clean(v);
+    let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])?[Mm]?/), y, mo, d;
+    if (m) { mo = +m[1]; d = +m[2]; y = +m[3]; }
+    else { m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])?[Mm]?/); if (!m) return null; y = +m[1]; mo = +m[2]; d = +m[3]; }
+    let hh = +m[4]; const ap = (m[7] || '').toUpperCase();
+    if (ap === 'P' && hh < 12) hh += 12; if (ap === 'A' && hh === 12) hh = 0;
+    return { t: Date.UTC(y, mo - 1, d, hh, +m[5], +(m[6] || 0)) / 1000, ymd: `${y}-${pad(mo)}-${pad(d)}`, clock: `${pad(hh)}:${m[5]}:${pad(+(m[6] || 0))}` };
+  };
+  const by = new Map();
+  rows.slice(h + 1).forEach(r => {
+    const raw = clean(r[cn]), a = stamp(r[cin]);
+    if (!raw || !a) return;
+    const name = raw.replace(/\s*\(\s*\d+\s*\)\s*$/, '');
+    const b = stamp(r[cout]);
+    if (!by.has(name)) by.set(name, []);
+    by.get(name).push({ a, b });
+  });
+  const out = [['Agent Name', 'Date', 'Actual First Login', 'Actual Final Logout', 'Total Logged-in Hours']];
+  by.forEach((list, name) => {
+    list.sort((x, y) => x.a.t - y.a.t);
+    let cur = null;
+    const flush = () => {
+      if (!cur) return;
+      const s = cur.secs, hms = `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+      out.push([name, cur.first.ymd, cur.first.clock, cur.last ? cur.last.clock : '', hms]);
+    };
+    list.forEach(x => {
+      if (cur && x.a.t - cur.lastT <= LOLI_SHIFT_GAP_HOURS * 3600) {
+        if (x.b && x.b.t > cur.lastT) { cur.lastT = x.b.t; cur.last = x.b; }
+        if (x.b) cur.secs += Math.max(0, x.b.t - x.a.t);
+      } else {
+        flush();
+        cur = { first: x.a, last: x.b, lastT: x.b ? x.b.t : x.a.t, secs: x.b ? Math.max(0, x.b.t - x.a.t) : 0 };
+      }
+    });
+    flush();
+  });
+  return out;
 }
 function buildLoliIndex(rows) {
   const m = new Map();
