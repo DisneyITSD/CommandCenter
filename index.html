@@ -2218,8 +2218,8 @@ const LOLI_GID = '344855827';
 
 /* LBPRR tab: Agent Name | Shift Date | Break | Overbreak | Lunch | Overlunch | Restroom | Project.
    Paste the number after "gid=" from the LBPRR tab's address bar here (most reliable). Empty = find the tab by its name. */
-const LBPRR_GID = '1191914646';
-const LBPRR_URL = LBPRR_GID ? sheetUrl(LBPRR_GID) : `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('LBPRR')}`;
+const LBPRR_GID = '';
+const LBPRR_URL = LBPRR_GID ? sheetUrl(LBPRR_GID) : `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('Unavailable')}`;
 let lbprrRaw = [], loliRaw = [], lbprrError = '';
 /* Log-in / log-out dispute form: paste the Google Form's "embedded" link (…/viewform?embedded=true) and the gid of the
    form's response tab here (see the setup steps shown on the Dispute form page). Empty = feature stays off. */
@@ -2643,7 +2643,7 @@ async function loadAttendance() {
     loliIdx = buildLoliIndex(loliRows);
     loliRaw = loliRows;
     lbprrError = '';
-    lbprrRaw = await fetchCSV(LBPRR_URL, { raw: true }).catch(e => { lbprrError = e.message; return []; });
+    lbprrRaw = convertRawUnavail(await fetchCSV(LBPRR_URL, { raw: true }).catch(e => { lbprrError = e.message; return []; }));
     loadErrors.loli = loliInfo.error ? `Couldn't load the "LOLI Actual" tab (${loliInfo.error}) - check the tab name and sharing`
                     : !loliInfo.rows ? 'The "LOLI Actual" tab was read but no log-in rows were found (' + loliInfo.sample + ') - the tab name may not be matching; set LOLI_GID in the code' : '';
     loadErrors.attendance = '';
@@ -6029,6 +6029,38 @@ function utClass(k, v) {
   if (k === 'lunch' && s >= UT_LUNCH_RED) return 'ut-red';
   if (k === 'hours' && s < UT_HOURS_MIN) return 'ut-yel';
   return '';
+}
+/* ---------- Raw "Unavailable" export pasted straight into the Break / Lunch / Restroom / Project tab ----------
+   Raw layout (one row per agent per code per day):  Agent Name (ID) | Code | Duration | Date
+   It is pivoted into one row per agent per day:  Agent Name | Shift Date | Break | Lunch | Restroom | Project  (h:mm:ss)
+   Duration under an hour is written m:ss in the export ("44:25" = 44 min 25 s), over an hour h:mm:ss ("1:00:15").
+   Rows of the same agent + code + date are added together. Codes other than the four above are ignored.
+   Any other layout is returned untouched. */
+function convertRawUnavail(rows) {
+  const h = rows.findIndex(r => r.some(x => /^agent name/i.test(clean(x))) && r.some(x => /^code$/i.test(clean(x))) && r.some(x => /duration/i.test(clean(x))));
+  if (h < 0) return rows;
+  const ci = re => rows[h].findIndex(x => re.test(clean(x)));
+  const cn = ci(/^agent name/i), cc = ci(/^code$/i), cd = ci(/duration/i), cdt = ci(/date/i);
+  const secs = v => {
+    const m = clean(v).match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return null;
+    if (m[3] == null) return +m[1] * 60 + +m[2];                       // m:ss
+    if (+m[1] > 12 && +m[3] === 0) return +m[1] * 60 + +m[2];          // "44:25:00" = 44 min 25 s read as h:mm:ss by the sheet
+    return +m[1] * 3600 + +m[2] * 60 + +m[3];
+  };
+  const key = code => /^break$/i.test(code) ? 1 : /^lunch$/i.test(code) ? 2 : /rest/i.test(code) ? 3 : /project/i.test(code) ? 4 : 0;
+  const fmt = s => `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+  const by = new Map();
+  rows.slice(h + 1).forEach(r => {
+    const raw = clean(r[cn]), k = key(clean(r[cc])), s = secs(r[cd]), date = parseLoliDate(r[cdt]);
+    if (!raw || !k || s == null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const name = raw.replace(/\s*\(\s*\d+\s*\)\s*$/, ''), id = name + '|' + date;
+    if (!by.has(id)) by.set(id, { name, date, v: [0, 0, 0, 0, 0] });
+    by.get(id).v[k] += s;
+  });
+  const out = [['Agent Name', 'Shift Date', 'Break', 'Lunch', 'Restroom', 'Project']];
+  by.forEach(o => out.push([o.name, o.date, ...[1, 2, 3, 4].map(k => o.v[k] ? fmt(o.v[k]) : '')]));
+  return out;
 }
 function lbprrRows() {
   const rows = lbprrRaw;
