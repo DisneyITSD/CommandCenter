@@ -3804,8 +3804,8 @@ function otRows(incTx) {
     if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     if (curTeam !== 'All' && (teamIdx.get(normName(name)) || 'Phone') !== curTeam && !(incTx && txAll().by.has(normName(name)))) return;   // incTx: keep transferred agents, the caller checks their team at that minute
     const s = c.start >= 0 ? parseLoliClock(r[c.start]) : null, e = c.end >= 0 ? parseLoliClock(r[c.end]) : null;
-    let secs = c.hrs >= 0 ? otSecs(r[c.hrs]) : null;
-    if (secs == null && s != null && e != null) secs = ((e - s + 1440) % 1440) * 60;
+    let secs = s != null && e != null && s !== e ? ((e - s + 1440) % 1440) * 60 : null;      // the Start - End window wins; the OT Hours cell is only used when a time is missing
+    if (secs == null && c.hrs >= 0) secs = otSecs(r[c.hrs]);
     if (!secs) return;
     out.push({ name, date, start: s, secs, type: c.type >= 0 ? clean(r[c.type]) : '' });
   });
@@ -6230,8 +6230,15 @@ function buildShiftChanges(date, mins, supFilter) {
   const chips = [];
   let dip = null;
   const first = Math.floor(mins / 30) * 30;
+  /* Overtime counts too: an agent whose overtime covers the slot is counted once, in the team they are on at that minute */
+  const pKeys = new Set(people.map(p => normName(p.r.Name)));
+  const otWins = otRows(true).map(o => ({ o, w: otWindow(o) })).filter(x => x.w && pKeys.has(normName(x.o.name))
+    && !recFor(ptoList, x.o.name, x.o.date) && !recFor(calledOffList, x.o.name, x.o.date));
   for (let t = first; t <= first + WINDOW; t += 30) {
-    const count = people.filter(p => p.shifts.some(s => s.start <= t && t < s.end) && inTeamAt(p.r.Name, txDay(date, t))).length;
+    const at = txDay(date, t);
+    const here = new Set(people.filter(p => p.shifts.some(s => s.start <= t && t < s.end) && inTeamAt(p.r.Name, at)).map(p => normName(p.r.Name)));
+    otWins.forEach(({ o, w }) => { if (w.startAbs <= at && at < w.endAbs && inTeamAt(o.name, at)) here.add(normName(o.name)); });
+    const count = here.size;
     const target = supFilter === ALL ? targetFor(toHHMM(t)) : 0;
     const bad = target > 0 && count < target;
     if (bad && t > mins && !dip) dip = { label: fmtAMPM(toHHMM(t)), count, target };
