@@ -4954,9 +4954,30 @@ function buildTeamView() {
    ===================================================================== */
 const RECORD_COLS = { 'Name': '👤 Agent Name', 'EST Date': '📅 Date', 'Shift Time': '🕒 Shift Time (EST)', 'Reason': '🚦 Reason', 'Supervisor': '🧑‍💼 Supervisor' };
 /* One cell of the Leaves / Absenteeism tables; the Shift Time column (EST) is shown as AM / PM, and a blank or FALSE value as — */
-const recCols = kind => kind === 'pto' ? { ...RECORD_COLS, 'Duration': '⏳ Duration' } : { ...RECORD_COLS, 'Actual Login': '🟢 Actual Log-in', 'Actual Logout': '🔴 Actual Log-out' };
+/* Absenteeism: Reason, then the LOLI Actual log-in / log-out, with the Supervisor as the very last column */
+const recCols = kind => {
+  if (kind === 'pto') return { ...RECORD_COLS, 'Duration': '⏳ Duration' };
+  const { Supervisor, ...rest } = RECORD_COLS;
+  return { ...rest, 'Actual Login': '🟢 Actual Log-in', 'Actual Logout': '🔴 Actual Log-out', Supervisor };
+};
 /* a clock value from the ATTENDANCE TIME tab / the Called Off tab as h:mm AM/PM (blank and FALSE as '') */
 const recClock = v => { const t = String(v ?? '').trim(); if (!t || up(t) === 'FALSE') return ''; const m = parseClock(t); return m == null ? t : fmtAMPM(toHHMM(m)); };
+/* Actual log-in / log-out of an Absenteeism record: read straight from the LOLI Actual sheet for every record (same shift matching as the calendar).
+   Blank (—) when the agent has no LOLI record for that shift, or the last session has no log-out yet. */
+function recActual(r, te) {
+  const d = normalizeDate(r['EST Date']);
+  if (!d) return { login: '', logout: '' };
+  const real = findAgent(r.Name), ag = real || { Name: r.Name };
+  let shift = real ? shiftFor(real, d) : '';
+  if (!parseShift(shift)) shift = normShift(r['Shift Time']);
+  const rec = parseShift(shift) ? loliFor(ag, d, shift) : null;
+  if (!rec) return { login: '', logout: '' };
+  const open = typeof loliOpen === 'function' && loliOpen(ag, rec);      // last session has no log-out yet: not a final log-out
+  return {
+    login: rec.login != null ? loliClock(rec.login) : '',
+    logout: rec.logout != null && !open ? loliClock(rec.logout) : ''
+  };
+}
 const recordCell = (r, c) => {
   if (c === 'Duration') { const s = halfSideOf(r); if (!s) return 'Full day'; const h = halfCalc(r, ''); return esc(`Half · ${s === 2 ? 'Second half' : 'First half'}`) + (h ? `<br><small>${esc(h.covText)}</small>` : ''); }
   if (c === 'Actual Login' || c === 'Actual Logout') return r[c] ? esc(r[c]) : '—';
@@ -4988,10 +5009,8 @@ function buildRecordTable(kind) {
     const sp = d ? supAt(r.Name, d, sheet || row?.Supervisor || '') : (sheet || row?.Supervisor || '');   // history for that date wins
     const o = sp === sheet && sheet ? r : { ...r, Supervisor: sp };
     if (!te) return o;
-    const e = d ? te.get(normName(r.Name) + '|' + d) : null, why = up(r.Reason);
-    return { ...o,
-      'Actual Login': /LATE/.test(why) ? recClock(e?.login || r['Actual Login Time']) : '',
-      'Actual Logout': /EARLY/.test(why) ? recClock(e?.logout || r['Actual Logout Time']) : '' };
+    const a2 = recActual(r, te);
+    return { ...o, 'Actual Login': a2.login, 'Actual Logout': a2.logout };
   });
 
   const rows = withSup.filter(r =>
