@@ -4954,9 +4954,12 @@ function buildTeamView() {
    ===================================================================== */
 const RECORD_COLS = { 'Name': '👤 Agent Name', 'EST Date': '📅 Date', 'Shift Time': '🕒 Shift Time (EST)', 'Reason': '🚦 Reason', 'Supervisor': '🧑‍💼 Supervisor' };
 /* One cell of the Leaves / Absenteeism tables; the Shift Time column (EST) is shown as AM / PM, and a blank or FALSE value as — */
-const recCols = kind => kind === 'pto' ? { ...RECORD_COLS, 'Duration': '⏳ Duration' } : RECORD_COLS;
+const recCols = kind => kind === 'pto' ? { ...RECORD_COLS, 'Duration': '⏳ Duration' } : { ...RECORD_COLS, 'Actual Login': '🟢 Actual Log-in', 'Actual Logout': '🔴 Actual Log-out' };
+/* a clock value from the ATTENDANCE TIME tab / the Called Off tab as h:mm AM/PM (blank and FALSE as '') */
+const recClock = v => { const t = String(v ?? '').trim(); if (!t || up(t) === 'FALSE') return ''; const m = parseClock(t); return m == null ? t : fmtAMPM(toHHMM(m)); };
 const recordCell = (r, c) => {
   if (c === 'Duration') { const s = halfSideOf(r); if (!s) return 'Full day'; const h = halfCalc(r, ''); return esc(`Half · ${s === 2 ? 'Second half' : 'First half'}`) + (h ? `<br><small>${esc(h.covText)}</small>` : ''); }
+  if (c === 'Actual Login' || c === 'Actual Logout') return r[c] ? esc(r[c]) : '—';
   if (c !== 'Shift Time') return esc(r[c]);
   const v = String(r[c] ?? '').trim();
   return !v || up(v) === 'FALSE' ? '—' : esc(convertShiftRange(v));
@@ -4978,11 +4981,17 @@ function buildRecordTable(kind) {
   const dir = asc ? 1 : -1;
 
   /* Supervisor: use the sheet value if filled, otherwise look the agent up in the schedule (for that date) */
+  const te = kind === 'att' ? timeEntries() : null;      // ATTENDANCE TIME entries: Running Late shows the log-in, Left Early the log-out
   const withSup = list.map(r => {
     const d = normalizeDate(r['EST Date']), sheet = String(r.Supervisor ?? '').trim();
     const a = findAgent(r.Name), row = a ? (d ? rowFor(a, d) : a) : null;
     const sp = d ? supAt(r.Name, d, sheet || row?.Supervisor || '') : (sheet || row?.Supervisor || '');   // history for that date wins
-    return sp === sheet && sheet ? r : { ...r, Supervisor: sp };
+    const o = sp === sheet && sheet ? r : { ...r, Supervisor: sp };
+    if (!te) return o;
+    const e = d ? te.get(normName(r.Name) + '|' + d) : null, why = up(r.Reason);
+    return { ...o,
+      'Actual Login': /LATE/.test(why) ? recClock(e?.login || r['Actual Login Time']) : '',
+      'Actual Logout': /EARLY/.test(why) ? recClock(e?.logout || r['Actual Logout Time']) : '' };
   });
 
   const rows = withSup.filter(r =>
