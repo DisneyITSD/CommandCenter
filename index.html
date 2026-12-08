@@ -1696,7 +1696,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
         <ul class="vm-list">
           <li>Hours Worked = the lower of (Shift Length − Late Minutes − Early Leave Minutes) and the total logged-in hours</li>
           <li>Only time between the scheduled shift start and end counts; time logged before the start or after the end is not counted</li>
-          <li>Every minute late, left early or logged out during the shift reduces the hours and tags the day (amber); there is no grace period</li>
+          <li>Every minute left early or logged out during the shift reduces the hours and tags the day (amber). Up to 5 minutes late is not tagged or deducted; 6 minutes or more counts in full</li>
           <li>Any logged-out time during the shift is tagged Short Hours (only hours and minutes count; the sheet's seconds are rounded up to the next minute)</li>
           <li>Called Off and NCNS count as expected hours with 0 hours worked</li>
         </ul></div>
@@ -1889,7 +1889,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
           <ul class="vm-list">
             <li>Hours Worked = the lower of (Shift Length − Late Minutes − Early Leave Minutes) and the total logged-in hours</li>
             <li>Only time between the scheduled shift start and end counts; time logged before the start or after the end is not counted</li>
-            <li>Every minute late, left early or logged out during the shift reduces the hours and tags the day (amber); there is no grace period</li>
+            <li>Every minute left early or logged out during the shift reduces the hours and tags the day (amber). Up to 5 minutes late is not tagged or deducted; 6 minutes or more counts in full</li>
             <li>Any logged-out time during the shift is tagged Short Hours (only hours and minutes count; the sheet's seconds are rounded up to the next minute)</li>
             <li>Called Off and NCNS count as expected hours with 0 hours worked</li>
           </ul></div>
@@ -4820,7 +4820,7 @@ function buildRosterView() {
         supChg: (!!d && !!d.supervisor && d.supervisor !== r.Supervisor) || (!d?.supervisor && supAt(r.Name, date, r.Supervisor) !== r.Supervisor),
         sup: d?.supervisor || supAt(r.Name, date, r.Supervisor),
         note: d?.note || '',
-        att: attendanceFor(r, date, today, idx)
+        att: attendanceFor(r, date, today, idx, TRACKER_LATE_LEEWAY_MIN)
       };
     }), ph, days)
   })).filter(x =>
@@ -4829,7 +4829,7 @@ function buildRosterView() {
     (!onlyChanged || x.cells.some(c => c.shiftChg || c.supChg)))
     .sort((a, b) => a.r.Name.localeCompare(b.r.Name));
   /* Attendance numbers always use the EST month (same as Performance > Attendance tracker), even when the days are shown in PH time */
-  data.forEach(x => { x.est = ph ? days.map(date => attendanceFor(x.r, date, today, idx)) : x.cells.map(c => c.att); });
+  data.forEach(x => { x.est = ph ? days.map(date => attendanceFor(x.r, date, today, idx, TRACKER_LATE_LEEWAY_MIN)) : x.cells.map(c => c.att); });
 
   const view = $('rosterView').value, sel = $('rosterAgent'), prevAgent = sel.value;
   sel.innerHTML = data.map(x => `<option value="${esc(x.r.Name)}">${esc(x.r.Name)}</option>`).join('');
@@ -6478,7 +6478,7 @@ function downloadLbprr() {
    late / early is ignored; beyond that the day is counted as Late / Left early and the
    minutes are deducted from the hours worked. */
 const LOLI_GRACE_MIN = 10;
-const TRACKER_LATE_LEEWAY_MIN = 5;      // Attendance tracker tab only: up to this many minutes late is not tagged Late (more than this: the full minutes count)
+const TRACKER_LATE_LEEWAY_MIN = 5;      // Everywhere (tracker, calendars, summaries): up to this many minutes late is not tagged Late (more than this: the full minutes count)
 const NCNS_AUTO_FROM = '2026-11-01';   // auto-NCNS only applies from this date on; earlier dates are never auto-tagged
 function parseLoliDate(v) {
   const s = clean(v);
@@ -6746,7 +6746,7 @@ const TRACKER_STATUS = {
 };
 const TRACKER_LEGEND = [
   ['present', '✔ Present (shift finished; stays Present until the LOLI Actual sheet is updated for that date)'], ['upcoming', '○ Upcoming (shift not finished yet)'],
-  ['partial', `◐ Late / Left early (actual login / logout from LOLI Actual, any minute late, left early or logged-in hours short; * = estimated half shift)`],
+  ['partial', `◐ Late / Left early (actual login / logout from LOLI Actual, more than 5 minutes late (up to 5 is not tagged), any minute left early or logged-in hours short; * = estimated half shift)`],
   ['absent', '✖ Called off / NCNS (NCNS is tagged automatically from Nov 1, 2026 on, and only when LOLI Actual has data for a later date but nothing for that day)'], ['leave', '🌴 Leave (VL, SL, ...)'], ['off', '– OFF']
 ];
 
@@ -6800,7 +6800,7 @@ function attendanceBase(r, date, today, idx) {
 }
 
 /* Adds minutes missed, hours expected and hours worked to each day */
-function attendanceFor(r, date, today, idx, leeway = 0) {      // leeway = minutes late that are forgiven (only the Attendance tracker tab passes it)
+function attendanceFor(r, date, today, idx, leeway = TRACKER_LATE_LEEWAY_MIN) {      // leeway = minutes late that are forgiven (5 by default, so every attendance number in the dashboard uses the same rule)
   const x = attendanceBase(r, date, today, idx);
   const half = !['leave', 'off'].includes(x.kind) ? halfFor(r.Name, date, x.shift) : null;      // half-day PTO: only the other half is expected
   const eShift = half ? half.workShift : x.shift, endShift = half && half.side === 2 ? eShift : x.shift;
@@ -7302,11 +7302,11 @@ function buildAgSumSchedule() {
       supChg: (!!d && !!d.supervisor && d.supervisor !== r.Supervisor) || (!d?.supervisor && supAt(r.Name, date, r.Supervisor) !== r.Supervisor),
       sup: d?.supervisor || supAt(r.Name, date, r.Supervisor),
       note: d?.note || '',
-      att: attendanceFor(r, date, today, idx)
+      att: attendanceFor(r, date, today, idx, TRACKER_LATE_LEEWAY_MIN)
     };
   }), ph, days);
   /* Attendance numbers always use the EST month, even when the days are shown in PH time */
-  const est = ph ? days.map(date => attendanceFor(r, date, today, idx)) : cells.map(c => c.att);
+  const est = ph ? days.map(date => attendanceFor(r, date, today, idx, TRACKER_LATE_LEEWAY_MIN)) : cells.map(c => c.att);
   cal.innerHTML = rosterCalendarHtml({ r, cells, est }, viewToday, ph);
 
   const sh = s => isOff(s) ? 'OFF' : convertShiftRange(s);
