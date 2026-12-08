@@ -6585,7 +6585,7 @@ function loliSessHtml(r, c, ph, recIn) {      // calendar day: every time the ag
     return `<div${g.secs < 60 ? ' class="brief"' : ''}><span>${done ? '✅ ' : ''}${esc(tx(g.from))} → ${esc(tx(g.to))}${canDsp && !done ? ' ' + shortDisputeLinkHtml(r.Name, date, sup, line(g), '🛠 Dispute') : ''}</span><b>${fmtHMS(g.secs / 3600)}</b></div>`;
   }).join('');
   const all = canDsp && open.length > 1 ? `<div>${shortDisputeLinkHtml(r.Name, date, sup, open.map(line).join('\n'), '🛠 Dispute all log-outs')}</div>` : '';
-  return `<details class="cal-sess"${canDsp ? ' open' : ''}><summary>🚪 ${gaps.length} log-out${gaps.length > 1 ? 's' : ''} · ${fmtHMS(total / 3600)}</summary>${lines}${all}</details>`;
+  return `<details class="cal-sess"><summary>🚪 ${gaps.length} log-out${gaps.length > 1 ? 's' : ''} · ${fmtHMS(total / 3600)}</summary>${lines}${all}</details>`;
 }
 function convertRawLoli(rows) {
   loliSess = new Map();
