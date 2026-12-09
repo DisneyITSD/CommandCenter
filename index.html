@@ -294,6 +294,16 @@ html[data-theme=dark] #agSumQa tr.qa-audit td:first-child{color:#aab4c4}
 .cal-ot small{font-size:10px;opacity:.9;white-space:normal}
 .cal-calc-note{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:12px;line-height:1.5;background:rgba(100,116,139,.14)}
 .cal-calc-note b{font-weight:700}
+.att-faq-btn{margin-top:10px;padding:5px 11px;font-size:12px;font-weight:600;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+.att-faq-btn:hover{background:rgba(100,116,139,.14)}
+.faq-back{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.faq-card{background:var(--surface,#fff);color:var(--ink,#111827);border:1px solid var(--line,#e5e7eb);border-radius:14px;width:100%;max-width:520px;max-height:86vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25);padding:16px 18px}
+.faq-head{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-bottom:10px}
+.faq-x{border:0;background:transparent;color:inherit;font-size:16px;cursor:pointer;padding:4px 8px;border-radius:6px}
+.faq-x:hover{background:rgba(100,116,139,.18)}
+.faq-q{border-top:1px solid var(--line,#e5e7eb);padding:9px 0}
+.faq-q summary{cursor:pointer;font-weight:600;font-size:14px;line-height:1.4}
+.faq-a{margin:6px 0 2px 22px;font-size:13px;line-height:1.5;color:var(--muted,#6b7280)}
 html[data-theme=dark] .cal-ut b.ut-red{background:#7f1d1d;color:#fecaca}
 .view-more{margin:16px 0 8px;font-size:13px;color:var(--muted)}
 .view-more>summary{cursor:pointer;font-weight:600;color:var(--navy);user-select:none;width:fit-content}
@@ -4895,14 +4905,14 @@ function rosterCalendarHtml({ r, cells, est }, today, ph) {
   };
   const head = `<div class="agent-sum">
     <div><div class="as-name">${esc(r.Name)}</div><div class="as-sup">${esc(r.Supervisor || 'Unassigned')}</div></div>
-    <div><div class="as-pct" style="color:${sm.pct == null ? 'inherit' : sm.pct >= 95 ? '#16a34a' : sm.pct >= 91 ? '#d97706' : '#dc2626'}">${trackerPct(sm)}</div><div class="as-lbl">Attendance this month${ph ? ' (EST days)' : ''}</div>
+    <div><div class="as-pct" style="color:${sm.pct == null ? 'inherit' : sm.pct >= 95 ? '#16a34a' : sm.pct >= 91 ? '#d97706' : '#dc2626'}">${trackerPct(sm)}</div><div class="as-lbl">Attendance this month${ph ? ' (EST days)' : ''}</div><div><button type="button" class="att-faq-btn" onclick="attFaq()">📊 Attendance FAQ</button></div>
       <div class="as-sub">${sm.hoursWorked.toFixed(1)} / ${sm.hoursExp.toFixed(1)} hrs${chg ? ' · 🔁 ' + chg + ' changed' : ''}</div>
       <div class="as-sub">🚻 Total restroom: <b>${fmtHMS(restHrs)}</b></div>
       <div class="as-sub">⏳ Lost Hours: <b>${fmtHMS(lostHrs)}</b></div>${otTotal > 0 ? `<div class="as-sub">⏱ Overtime: <b>${fmtHrs(otTotal / 3600)}</b></div>` : ''}</div>
     <div class="as-right"><div class="as-brk">${tile('Break 1', r['Break 1'], 15, '')}${tile('Lunch', r['Lunch'], 60, 'lunch')}${tile('Break 2', r['Break 2'], 15, '')}${tile('Break 3', r['Break 3'], 15, '')}${isLact(r.Name) ? tile('Lactation Break 1', r['Lactation 1'], LACTATION_MIN, '') + tile('Lactation Break 2', r['Lactation 2'], LACTATION_MIN, '') : ''}</div>
     <div class="as-chips">${attChipsHtml(est, sm)}</div></div>
   </div>`;
-  return `${head}<div class="panel"><div class="cal">${dows}${'<div></div>'.repeat(lead)}${days}</div>${CAL_CALC_NOTE}</div>`;
+  return `${head}<div class="panel"><div class="cal">${dows}${'<div></div>'.repeat(lead)}${days}</div></div>`;
 }
 
 /* Philippine calendar date (YYYY-MM-DD) of an EST clock time on an EST date */
@@ -6623,7 +6633,25 @@ function downloadLbprr() {
    Times are read as EST clock times (same as the schedule). Up to LOLI_GRACE_MIN minutes
    late / early is ignored; beyond that the day is counted as Late / Left early and the
    minutes are deducted from the hours worked. */
-const CAL_CALC_NOTE = '<div class="cal-calc-note">📊 <b>How attendance is calculated:</b> Hours worked ÷ hours expected. Only <b>Late</b>, <b>Left early</b>, <b>Called off</b> and <b>NCNS</b> lower it (Called off / NCNS count as 0 hours worked). <b>Short hours</b> (time logged out during the shift) stay visible on the calendar for information only and are <b>not deducted</b>. Leave, OFF and upcoming days are not counted.</div>';
+const ATT_FAQ = [
+  ['How is my attendance score calculated?', 'Attendance Score = Hours Worked ÷ Scheduled Hours'],
+  ['What can lower my attendance score?', 'Being late, leaving early, calling off, or NCNS (No Call, No Show).'],
+  ['How are Called Off and NCNS counted?', 'They count as 0 hours worked for that shift.'],
+  ['Do Short Hours affect my score?', 'No. Short Hours are shown on the calendar, but they do not lower your score.'],
+  ['Are Leave and Off days included?', 'No. Leave, Off days, and future scheduled days are not included in the calculation. ✅']
+];
+function attFaq() {      // pop-up with the attendance FAQ; every question opens as a drop-down
+  if (document.getElementById('attFaqBack')) return;
+  const back = document.createElement('div');
+  back.id = 'attFaqBack'; back.className = 'faq-back';
+  back.innerHTML = '<div class="faq-card" role="dialog" aria-label="Attendance FAQ"><div class="faq-head"><b>📊 Attendance FAQ</b><button type="button" class="faq-x" aria-label="Close">✕</button></div>'
+    + ATT_FAQ.map(([q, a]) => '<details class="faq-q"><summary>❓ ' + q + '</summary><div class="faq-a">' + a + '</div></details>').join('') + '</div>';
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  back.addEventListener('click', e => { if (e.target === back || e.target.closest('.faq-x')) close(); });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(back);
+}
 const COUNT_SHORT_HOURS = false;      // false = the attendance % only deducts Late, Left early, Called off and NCNS (short hours stay visible but are not deducted); true = deduct them too
 const LOLI_GRACE_MIN = 10;
 const TRACKER_LATE_LEEWAY_MIN = 5;      // Everywhere (tracker, calendars, summaries): up to this many minutes late is not tagged Late (more than this: the full minutes count)
