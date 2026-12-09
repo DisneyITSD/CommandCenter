@@ -1443,6 +1443,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
         <a class="tab-btn" href="#metricTab" data-tab="metricTab" data-title="Performance Stack Ranking" style="display:none" hidden><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 8h10M7 13h6M7 18h3"/></svg><span>Stack ranking</span></a>
         <a class="tab-btn" href="#autoRankTab" data-tab="autoRankTab" data-title="Overall Stack Ranking"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 8h10M7 13h6M7 18h3"/></svg><span>Overall Stack Ranking</span></a>
         <a class="tab-btn" href="#mcsTab" data-tab="mcsTab" data-title="Overall Metric Scorecard"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span>Metric scorecard</span></a>
+        <a class="tab-btn" href="#pipTab" data-tab="pipTab" data-title="Consecutive KPI Fails"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/></svg><span>Consecutive KPI Fails</span></a>
       </div></div>
     </div>
   </nav>
@@ -2136,6 +2137,35 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 </section>
 
 <!-- ============ SCORECARD: OVERALL METRIC ============ -->
+<!-- ============ PIP WATCH: AGENTS BELOW TARGET FOR CONSECUTIVE MONTHS ============ -->
+<section class="tab-panel" id="pipTab" hidden>
+  <div class="view-hint">🚩 Agents who are below the same KPI target for consecutive months, up to the latest month in the scorecard.<br>Click an agent (▸) to see the month-by-month numbers and copy them as documentation for a possible performance improvement plan.</div>
+  <div class="controls">
+    <select id="pipMin" onchange="buildPip()">
+      <option value="2" selected>2+ months in a row</option><option value="3">3+ months in a row</option><option value="4">4+ months in a row</option><option value="6">6+ months in a row</option>
+    </select>
+    <select id="pipKpi" onchange="buildPip()"><option value="">All KPIs</option></select>
+    <select id="pipSup" onchange="buildPip()"><option value="">All Supervisors</option></select>
+    <input type="text" id="pipSearch" placeholder="🔍 Search Agent..." onkeyup="buildPip()">
+    <button class="blue" onclick="pipRefresh()">↻ Refresh</button>
+    <button type="button" onclick="pipExport()">⬇ Export CSV</button>
+  </div>
+  <div class="daily-summary">
+    <div class="summary-box">🚩 Flagged agents: <span id="pipCount">0</span></div>
+    <div class="summary-box">⚠️ 3+ KPIs flagged: <span id="pipMulti">0</span></div>
+    <div class="summary-box">📅 Latest month: <span id="pipLatest">—</span></div>
+  </div>
+  <div class="note" id="pipNote" hidden></div>
+  <div class="panel">
+    <div class="schedule-container">
+      <table id="pipTable"><thead></thead><tbody></tbody></table>
+    </div>
+  </div>
+  <details class="view-more"><summary>ℹ️ How this is worked out</summary>
+    <div class="view-hint">Uses the Overall Metric Scorecard (the Performance Stack Ranking source) and the same targets as the Team targets card: Attendance 95%+, Call &amp; Ticket Quality 95%+, Work Rate 75%+, FCR 82%+, Misroute Rate below 1.030%.<br>The count is the run of months below target that ends at the latest month; one month back on target resets it. A month with no data is skipped.<br>This is a list to review. It does not decide on a performance plan.</div>
+  </details>
+</section>
+
 <section class="tab-panel" id="metricTab" hidden>
   <div class="view-hint">📊 Performance stack ranking per agent.<br>Tick one or more months (or Year to date); click an agent (▸) to open their monthly scores.</div>
   <details class="kpi-card" id="kpiCardMetric" open></details>
@@ -3586,6 +3616,7 @@ function buildAutoRank() {
 
 const TAB_RENDERERS = {
   lbprrTab: buildLbprr,
+  pipTab: () => buildPip(),
   lookupTab: runLookup,
   scheduleTab: buildScheduleView,
   rosterTab: buildRosterView,
@@ -9652,6 +9683,161 @@ function qsCopy() {
   addEventListener('resize', () => panels.forEach(fit));
 })();
 </script>
+<style id="pipCss">
+.pip-pill{display:inline-block;min-width:44px;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12.5px;text-align:center;white-space:nowrap}
+.pip-fail{background:#fee2e2;color:#991b1b}
+.pip-watch{background:#fef3c7;color:#92400e}
+.pip-ok{color:var(--muted,#6b7280);font-weight:600}
+html[data-theme=dark] .pip-fail{background:#4a1d1d;color:#fecaca}
+html[data-theme=dark] .pip-watch{background:#4a3410;color:#fde68a}
+#pipTable td,#pipTable th{text-align:center}
+#pipTable td:nth-child(2),#pipTable th:nth-child(2){text-align:left}
+#pipTable td.pip-name{text-align:left;font-weight:700;cursor:pointer;white-space:nowrap}
+#pipTable tr.pip-detail>td{text-align:left;background:var(--paper,#f6f7f9);padding:12px 16px}
+.pip-mt{border-collapse:collapse;font-size:13px;margin:4px 0 10px}
+.pip-mt th,.pip-mt td{border:1px solid var(--line,#e5e7eb);padding:4px 10px;text-align:center}
+.pip-mt td.f{color:#b91c1c;font-weight:700}
+html[data-theme=dark] .pip-mt td.f{color:#fca5a5}
+.pip-mt th:first-child,.pip-mt td:first-child{text-align:left;font-weight:600}
+.pip-actions{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<script id="pipJs">
+/* ===== PIP watch: agents below the same KPI target for consecutive months ===== */
+const PIP_KPIS = [
+  { name: 'Attendance',            head: 'attendance',              goal: '95% or higher', pass: n => n >= 95 },
+  { name: 'Call & Ticket Quality', head: 'call and ticket quality', goal: '95% or higher', pass: n => n >= 95 },
+  { name: 'Work Rate',             head: 'work rate',               goal: '75% or higher', pass: n => n >= 75 },
+  { name: 'FCR',                   head: 'fcr',                     goal: '82% or higher', pass: n => n >= 82 },
+  { name: 'Misroute Rate',         head: 'misroute rate',           goal: 'below 1.030%',  pass: n => n < 1.03 }
+];
+const pipOpen = new Set();
+let pipRows = [], pipLatestLabel = '';
+const pipFmt = n => (Math.round(n * 100) / 100) + '%';
+const pipMonthRank = l => {       // month label ("November", "Nov 2026") -> sortable number
+  const m = SS_MON.findIndex(x => String(l).toLowerCase().includes(x)) + 1, y = (String(l).match(/20\d\d/) || [0])[0];
+  return m ? (+y) * 12 + m : NaN;
+};
+function pipCompute() {
+  const I = metricIdx;
+  if (I.month < 0 || I.agent < 0 || !metricRows.length) return null;
+  const cols = PIP_KPIS.map(k => metricHeads.findIndex(h => String(h).toLowerCase().trim() === k.head));
+  const agents = new Map();
+  let latest = -Infinity, latestLabel = '';
+  metricRows.forEach(r => {
+    const name = String(r[I.agent] || '').trim(), rank = pipMonthRank(r[I.month]);
+    if (!name || !isFinite(rank)) return;
+    const vals = cols.map(c => { if (c < 0) return null; const v = metricVal(r[c]); return typeof v === 'number' ? v : null; });
+    if (vals.every(v => v == null)) return;                      // a month with no numbers at all is skipped
+    if (rank > latest) { latest = rank; latestLabel = r[I.month]; }
+    const k = normName(name);
+    if (!agents.has(k)) agents.set(k, { name, sup: '', months: new Map() });
+    const a = agents.get(k);
+    if (I.sup >= 0 && r[I.sup]) a.sup = String(r[I.sup]).trim();
+    a.months.set(rank, { label: r[I.month], vals });
+  });
+  const out = [];
+  agents.forEach(a => {
+    const ms = [...a.months.entries()].sort((x, y) => x[0] - y[0]).map(([rank, m]) => ({ rank, ...m }));
+    const streak = [], fails = [];
+    PIP_KPIS.forEach((k, i) => {
+      const seq = ms.filter(m => m.vals[i] != null);
+      const list = [];
+      if (seq.length && seq[seq.length - 1].rank === latest) {
+        for (let j = seq.length - 1; j >= 0 && !k.pass(seq[j].vals[i]); j--) list.unshift({ label: seq[j].label, v: seq[j].vals[i] });
+      }
+      streak.push(list.length); fails.push(list);
+    });
+    out.push({ name: a.name, sup: a.sup, months: ms, streak, fails });
+  });
+  pipLatestLabel = latestLabel;
+  return out;
+}
+function pipFiltered() {
+  const all = pipCompute();
+  if (!all) return null;
+  const min = +$('pipMin').value || 2, kpi = $('pipKpi').value, sup = $('pipSup').value, q = ($('pipSearch').value || '').trim().toLowerCase();
+  return all.filter(a => (!sup || a.sup === sup) && (!q || a.name.toLowerCase().includes(q)))
+    .map(a => ({ ...a, flagged: PIP_KPIS.map((k, i) => a.streak[i] >= min && (kpi === '' || +kpi === i)) }))
+    .filter(a => a.flagged.some(Boolean))
+    .map(a => ({ ...a, nFlag: a.flagged.filter(Boolean).length, maxStreak: Math.max(...a.streak.map((s, i) => a.flagged[i] ? s : 0)) }))
+    .sort((x, y) => y.nFlag - x.nFlag || y.maxStreak - x.maxStreak || x.name.localeCompare(y.name));
+}
+function pipDoc(a) {
+  const min = +$('pipMin').value || 2;
+  const L = ['PIP review data - ' + a.name + (a.sup ? ' (Supervisor: ' + a.sup + ')' : ''),
+    'Data through ' + pipLatestLabel + '. Listed because a KPI has been below target for ' + min + '+ consecutive months.', ''];
+  PIP_KPIS.forEach((k, i) => {
+    if (a.streak[i] >= min) L.push(k.name + ' (target: ' + k.goal + ') - below target ' + a.streak[i] + ' months in a row:', '  ' + a.fails[i].map(f => f.label + ' ' + pipFmt(f.v)).join('  |  '), '');
+  });
+  const others = PIP_KPIS.map((k, i) => a.streak[i] > 0 && a.streak[i] < min ? k.name + ' (' + a.streak[i] + ' month' + (a.streak[i] > 1 ? 's' : '') + ')' : '').filter(Boolean);
+  if (others.length) L.push('Also below target now, for fewer months: ' + others.join(', '), '');
+  return L.join('\n').trim();
+}
+function pipCopy(k, btn) {
+  const a = pipRows.find(r => normName(r.name) === k); if (!a) return;
+  const text = pipDoc(a);
+  const done = () => { const t = btn.textContent; btn.textContent = '✓ Copied'; setTimeout(() => btn.textContent = t, 1600); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => pipCopyOld(text, done));
+  else pipCopyOld(text, done);
+}
+function pipCopyOld(text, done) {
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) {} ta.remove();
+}
+function pipDetail(a) {
+  const ms = a.months.slice(-6);
+  const head = '<tr><th>KPI (target)</th>' + ms.map(m => '<th>' + esc(m.label) + '</th>').join('') + '<th>In a row</th></tr>';
+  const body = PIP_KPIS.map((k, i) => '<tr><td>' + esc(k.name) + ' <small>(' + esc(k.goal) + ')</small></td>' +
+    ms.map(m => { const v = m.vals[i]; return v == null ? '<td>–</td>' : '<td' + (k.pass(v) ? '' : ' class="f"') + '>' + pipFmt(v) + '</td>'; }).join('') +
+    '<td>' + (a.streak[i] ? a.streak[i] : '–') + '</td></tr>').join('');
+  return '<table class="pip-mt"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
+    '<div class="pip-actions"><button type="button" class="blue" data-copy="' + esc(normName(a.name)) + '">📋 Copy documentation</button></div>' +
+    '<small style="color:var(--muted)">Red numbers are below target. The last six months are shown.</small>';
+}
+function buildPip() {
+  if (!$('pipTab')) return;
+  // fill the KPI and supervisor dropdowns once the data is there (keeps the current choice)
+  if ($('pipKpi').options.length < 2) PIP_KPIS.forEach((k, i) => $('pipKpi').add(new Option(k.name, String(i))));
+  const sups = [...new Set(metricRows.map(r => metricIdx.sup >= 0 ? String(r[metricIdx.sup] || '').trim() : '').filter(Boolean))].sort();
+  const sel = $('pipSup'), cur = sel.value;
+  if (sel.options.length - 1 !== sups.length) { sel.length = 1; sups.forEach(s => sel.add(new Option(s, s))); sel.value = sups.includes(cur) ? cur : ''; }
+  const note = $('pipNote'), rows = pipFiltered();
+  const thead = $('pipTable').tHead, tbody = $('pipTable').tBodies[0];
+  if (rows == null) {
+    note.hidden = false; note.textContent = 'The scorecard data is not loaded yet. Press Refresh in a moment.';
+    thead.innerHTML = ''; tbody.innerHTML = ''; $('pipCount').textContent = '0'; $('pipMulti').textContent = '0'; $('pipLatest').textContent = '—'; pipRows = []; return;
+  }
+  pipRows = rows;
+  const miss = PIP_KPIS.filter(k => metricHeads.findIndex(h => String(h).toLowerCase().trim() === k.head) < 0).map(k => k.name);
+  note.hidden = !miss.length; if (miss.length) note.textContent = 'These KPIs were not found in the scorecard sheet and are not checked: ' + miss.join(', ') + '.';
+  $('pipCount').textContent = rows.length; $('pipMulti').textContent = rows.filter(a => a.nFlag >= 3).length; $('pipLatest').textContent = pipLatestLabel || '—';
+  thead.innerHTML = '<tr><th>Agent</th><th>Supervisor</th>' + PIP_KPIS.map(k => '<th title="Target: ' + esc(k.goal) + '">' + esc(k.name) + '</th>').join('') + '<th>KPIs flagged</th></tr>';
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="' + (PIP_KPIS.length + 3) + '" style="padding:22px;color:var(--muted)">No agent has a KPI below target for ' + ($('pipMin').value) + ' or more months in a row. 🎉</td></tr>'; return; }
+  tbody.innerHTML = rows.map(a => {
+    const k = normName(a.name), open = pipOpen.has(k);
+    const cells = PIP_KPIS.map((kp, i) => a.flagged[i] ? '<td><span class="pip-pill pip-fail">' + a.streak[i] + ' mo</span></td>'
+      : a.streak[i] > 0 ? '<td><span class="pip-pill pip-watch" title="Below target but under the selected number of months">' + a.streak[i] + ' mo</span></td>' : '<td><span class="pip-ok">✓</span></td>').join('');
+    return '<tr data-k="' + esc(k) + '"><td class="pip-name">' + (open ? '▾ ' : '▸ ') + esc(a.name) + '</td><td>' + esc(a.sup || '—') + '</td>' + cells + '<td><b>' + a.nFlag + '</b></td></tr>' +
+      (open ? '<tr class="pip-detail"><td colspan="' + (PIP_KPIS.length + 3) + '">' + pipDetail(a) + '</td></tr>' : '');
+  }).join('');
+}
+$('pipTable').addEventListener('click', e => {
+  const copy = e.target.closest('[data-copy]'); if (copy) { pipCopy(copy.dataset.copy, copy); return; }
+  const td = e.target.closest('td.pip-name'); if (!td) return;
+  const k = td.parentElement.dataset.k; pipOpen.has(k) ? pipOpen.delete(k) : pipOpen.add(k); buildPip();
+});
+function pipRefresh() { Promise.resolve(typeof refreshAttendanceData === 'function' ? refreshAttendanceData(true) : null).then(buildPip, buildPip); }
+function pipExport() {
+  const rows = pipFiltered(); if (!rows || !rows.length) return;
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const out = [['Agent', 'Supervisor', 'KPI', 'Target', 'Months in a row below target', 'Latest month', 'Months and values'].map(q).join(',')];
+  rows.forEach(a => PIP_KPIS.forEach((k, i) => { if (a.flagged[i]) out.push([a.name, a.sup, k.name, k.goal, a.streak[i], pipLatestLabel, a.fails[i].map(f => f.label + ' ' + pipFmt(f.v)).join('; ')].map(q).join(',')); }));
+  const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'consecutive-kpi-fails.csv'; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+</script>
+
 <style id="xmasCss">
 #xmasLights{position:fixed;top:0;left:0;right:0;height:26px;pointer-events:none;z-index:40;display:flex;justify-content:space-between;overflow:hidden}
 #xmasLights::before{content:"";position:absolute;left:0;right:0;top:0;height:7px;background:linear-gradient(#2e5d3a,#2e5d3a) 0 0/100% 2px no-repeat}
