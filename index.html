@@ -642,6 +642,7 @@ button.trk-ca:hover{color:var(--ink,#111827);border-color:var(--muted,#6b7280)}
 .card-pop .cp-b>.trk-tools{padding:0;border-bottom:0}
 .trk-tl-h small{color:var(--muted,#6b7280);font-size:11px;font-weight:500;white-space:nowrap}
 .card-pop .cp-b>.trk-tl,.card-pop .cp-b>.trk-ag{padding:0;border-bottom:0}
+.faq-sec{padding:14px 18px;margin-bottom:14px;max-width:820px}.faq-sec h3{margin:0 0 8px;font-size:16px}
 </style>
 <script>(function(){try{var m=localStorage.getItem('ditsc_theme')||'system';document.documentElement.dataset.theme=(m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches))?'dark':'light'}catch(e){}})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
@@ -1463,6 +1464,12 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
         <a class="tab-btn" href="#pipTab" data-tab="pipTab" data-title="Consecutive KPI Fails"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/></svg><span>Consecutive KPI Fails</span></a>
       </div></div>
     </div>
+  <div class="nav-group" data-group="Help">
+      <button type="button" class="nav-label" aria-expanded="false"><span>Help</span></button>
+      <div class="nav-items"><div>
+        <a class="tab-btn" href="#faqTab" data-tab="faqTab" data-title="Dashboard FAQs"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg><span>FAQs</span></a>
+      </div></div>
+    </div>
   </nav>
   <div class="side-foot">
     <div class="submit-menu" id="submitMenu" data-group="Submit" role="menu" hidden>
@@ -1933,6 +1940,58 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   </div>
   <details class="kpi-card" id="kpiCardAgent" open></details>
   <div id="agSumBody"></div>
+</section>
+
+<section class="tab-panel" id="faqTab" hidden>
+  <div class="view-hint">❓ What each page shows and how it works. Open a section, then a page.</div>
+  <div class="panel faq-sec"><h3>🏠 Overview</h3><p class="faq-a">The day at a glance, team posts and a quick headcount check.</p>
+<details class="faq-q"><summary>Dashboard</summary><div class="faq-a"><p><b>What it shows:</b> Who is Working, on Break, at Lunch, on Leave or Absent, upcoming breaks and lunches, overtime, transfers, shift changes in the next 2 hours, projected headcount against your minimum, and your notes.</p><p><b>How it works:</b> Filter by supervisor and set “Min agents”. Notes are saved only in your browser.</p><p><b>FAQs</b></p><details class="faq-q"><summary>How often does the data refresh?</summary><div class="faq-a">The Dashboard page refreshes about every minute while it is open (scores about every 15 minutes). On other pages, use Refresh.</div></details>
+<details class="faq-q"><summary>What does “Data as of” mean?</summary><div class="faq-a">The date typed in the Updates tab of the Google Sheet. It is not set automatically.</div></details>
+<details class="faq-q"><summary>Why is some data missing?</summary><div class="faq-a">Check that the Google Sheet has no active filter or hidden rows. The dashboard only receives the rows that are showing.</div></details>
+</div></details>
+<details class="faq-q"><summary>Announcements</summary><div class="faq-a"><p><b>What it shows:</b> Announcements, reminders and information posts.</p><p><b>How it works:</b> Filter by priority or site, include expired posts, search, or add one with + New Announcement.</p></div></details>
+<details class="faq-q"><summary>Missing Agent Checker</summary><div class="faq-a"><p><b>What it shows:</b> Found Working, Missing and Unexpected agents.</p><p><b>How it works:</b> Turn on Live Mode, paste the Agent Name column from CXone, then click Check Missing Agents. Missing means on the Dashboard Working list but not in your paste. Unexpected is the opposite.</p></div></details>
+  </div>
+  <div class="panel faq-sec"><h3>📅 Schedules &amp; Coverage</h3><p class="faq-a">Who is scheduled, when, and whether there are enough people.</p>
+<details class="faq-q"><summary>Daily view</summary><div class="faq-a"><p><b>What it shows:</b> Shift, breaks, lunch and supervisor for each agent on a chosen date, in EST or PH time.</p><p><b>How it works:</b> Filter by supervisor or site, search an agent, or click a column title to sort.</p></div></details>
+<details class="faq-q"><summary>Monthly view</summary><div class="faq-a"><p><b>What it shows:</b> One agent’s month: shift, status and actual log-in / log-out for each day, plus Attendance %.</p><p><b>How it works:</b> Pick the agent and use ‹ › to change month.</p><p><b>FAQs</b></p><details class="faq-q"><summary>How is Attendance % calculated?</summary><div class="faq-a">Hours Worked ÷ Hours Expected. Hours Worked is the shift length minus minutes late and minutes left early. For example, being 30 minutes late on a 9-hour shift gives 8.5 ÷ 9 = 94.4% for that day.</div></details>
+<details class="faq-q"><summary>Is there a grace period for being late?</summary><div class="faq-a">Up to 5 minutes late is not tagged Late. From 6 minutes, the full time counts.</div></details>
+<details class="faq-q"><summary>How are Called Off and NCNS counted?</summary><div class="faq-a">The shift counts as expected hours with 0 hours worked.</div></details>
+<details class="faq-q"><summary>Which days are left out?</summary><div class="faq-a">Leave, OFF and upcoming days.</div></details>
+<details class="faq-q"><summary>Do Short Hours or overtime change the score?</summary><div class="faq-a">No. Both are shown for information only. Time before or after the scheduled shift also does not count.</div></details>
+<details class="faq-q"><summary>Where do log-in and log-out times come from?</summary><div class="faq-a">The CXOne Agent Time Card (LOLI Actual) data. A Late / Left early time form entry takes priority, and an approved dispute replaces the earlier time.</div></details>
+<details class="faq-q"><summary>What do the purple outline and 🔁 mean?</summary><div class="faq-a">That day differs from the agent’s weekly roster.</div></details>
+<details class="faq-q"><summary>How do I dispute a log-in or log-out time?</summary><div class="faq-a">Use the Log-in / Log-out dispute form in the Submit menu. Once approved (updates can take up to 24 hours), the disputed time replaces the actual time.</div></details>
+</div></details>
+<details class="faq-q"><summary>Team roster</summary><div class="faq-a"><p><b>What it shows:</b> Agents grouped by supervisor, with headcount per team.</p></div></details>
+<details class="faq-q"><summary>Daily intervals</summary><div class="faq-a"><p><b>What it shows:</b> Expected against actual agents for every 30 minutes.</p><p><b>How it works:</b> Red means below the minimum, or below expected by the gap you set. Actual includes overtime; Expected does not.</p></div></details>
+<details class="faq-q"><summary>Phone coverage</summary><div class="faq-a"><p><b>What it shows:</b> Agents available on the phones every 15 minutes.</p><p><b>How it works:</b> Click an interval to see who is away.</p><p><b>FAQs</b></p><details class="faq-q"><summary>How is Phone Coverage worked out?</summary><div class="faq-a">Agents on shift, after leave, absences and late or left-early time, minus those on break (15 min), lunch (60 min) or lactation break (20 min).</div></details>
+</div></details>
+  </div>
+  <div class="panel faq-sec"><h3>🚦 Attendance</h3><p class="faq-a">Leave, absences, time away and attendance results.</p>
+<details class="faq-q"><summary>Leaves</summary><div class="faq-a"><p><b>What it shows:</b> Leave records: agent, date, reason and supervisor.</p><p><b>How it works:</b> Pick a date or All Dates.</p></div></details>
+<details class="faq-q"><summary>Absenteeism</summary><div class="faq-a"><p><b>What it shows:</b> Called off, NCNS, running late and left early, from the Attendance form.</p><p><b>How it works:</b> Pick a date or All Dates.</p></div></details>
+<details class="faq-q"><summary>Unavailable Time</summary><div class="faq-a"><p><b>What it shows:</b> Break, overbreak, lunch, overlunch, restroom and project time per shift, with total logged-in hours.</p></div></details>
+<details class="faq-q"><summary>Attendance tracker</summary><div class="faq-a"><p><b>What it shows:</b> Attendance % per agent for a month or week.</p><p><b>How it works:</b> Hours worked ÷ hours expected, using the same rules as Monthly view. Hover a day for details; Download CSV exports the grid.</p></div></details>
+<details class="faq-q"><summary>Attendance trend</summary><div class="faq-a"><p><b>What it shows:</b> Called Off, Vacation Leave, Running Late and Left Early, counted as agent-days on scheduled working days.</p><p><b>How it works:</b> Choose monthly, weekly, daily or a date range.</p></div></details>
+  </div>
+  <div class="panel faq-sec"><h3>🏆 Performance</h3><p class="faq-a">Scores, quality and targets.</p>
+<details class="faq-q"><summary>Summary</summary><div class="faq-a"><p><b>What it shows:</b> Team attendance, quality, score and volumes, with a Coaching column for measures below target.</p><p><b>How it works:</b> Pick months and a supervisor.</p><p><b>FAQs</b></p><details class="faq-q"><summary>What are the KPI targets?</summary><div class="faq-a">Attendance 95%+, Call &amp; Ticket Quality 95%+, Work Rate 75%+, FCR 82%+, Misroute Rate below 1.030%. A 🚩 means below target.</div></details>
+</div></details>
+<details class="faq-q"><summary>Agent summary</summary><div class="faq-a"><p><b>What it shows:</b> One agent’s attendance, QA, points, scorecard and ranking.</p><p><b>How it works:</b> Pick an agent and months.</p></div></details>
+<details class="faq-q"><summary>Quality Assurance</summary><div class="faq-a"><p><b>What it shows:</b> QA scores ranked by average.</p><p><b>How it works:</b> Click an agent to open their audits.</p></div></details>
+<details class="faq-q"><summary>QA scoring</summary><div class="faq-a"><p><b>What it shows:</b> The audit form.</p><p><b>How it works:</b> Answer each question and the total updates.</p><p><b>FAQs</b></p><details class="faq-q"><summary>How is a QA audit scored?</summary><div class="faq-a">It starts at 0. Yes adds the question’s points, No adds 0, and N/A keeps the points.</div></details>
+</div></details>
+<details class="faq-q"><summary>Misroutes</summary><div class="faq-a"><p><b>What it shows:</b> Incidents routed to the wrong group.</p><p><b>How it works:</b> Filter by period, supervisor or agent. Use Dispute to send one for review.</p><p><b>FAQs</b></p><details class="faq-q"><summary>How is Misroute Rate calculated?</summary><div class="faq-a">Misroutes ÷ tickets opened × 100.</div></details>
+</div></details>
+<details class="faq-q"><summary>Overall Stack Ranking</summary><div class="faq-a"><p><b>What it shows:</b> Points and rank for each agent.</p><p><b>How it works:</b> Pick the months to rank.</p><p><b>FAQs</b></p><details class="faq-q"><summary>How is the Overall Stack Ranking scored?</summary><div class="faq-a">It totals 100 points:<br>Attendance (35): attendance ÷ 95% × 35<br>Call &amp; Ticket Quality (25): QA ÷ 95% × 25<br>Work Rate (25): work rate ÷ 75% × 25<br>FCR (10): FCR ÷ 82% × 10<br>Misroute Rate (5): 5 points minus the misroute rate, never below 0 (a 2% rate earns 3 points)<br>No measure can earn more than its maximum. For example, 90% attendance earns 33.16 points.</div></details>
+<details class="faq-q"><summary>Why does an agent show ⚠ or a partial total?</summary><div class="faq-a">An agent is ranked only when all five measures have data.</div></details>
+<details class="faq-q"><summary>What about older months?</summary><div class="faq-a">Months before November 2026 use the points and totals from the Stack Ranking tab of the sheet. With several months selected, monthly points are averaged.</div></details>
+</div></details>
+<details class="faq-q"><summary>Metric scorecard</summary><div class="faq-a"><p><b>What it shows:</b> Actual figures per agent, such as Work Rate, FCR and Misroutes.</p><p><b>How it works:</b> In the Total row, counts are added and rates and times are averaged.</p></div></details>
+<details class="faq-q"><summary>Consecutive KPI Fails</summary><div class="faq-a"><p><b>What it shows:</b> Agents below the same target for months in a row.</p><p><b>How it works:</b> Click an agent to see and copy the monthly numbers.</p><p><b>FAQs</b></p><details class="faq-q"><summary>How do Consecutive KPI Fails work?</summary><div class="faq-a">It counts months in a row below the same target, from October 2026. One month on target resets the count. Months with no data are skipped, and the current month is left out while in progress.</div></details>
+</div></details>
+  </div>
 </section>
 
 <section class="tab-panel" id="trackerTab" hidden>
