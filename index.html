@@ -4141,6 +4141,7 @@ function runLookupRaw() {
   const time = toHHMM(mins);
 
   const w = [], b = [], l = [], pto = [], calledOff = [], upBreaks = [], upLunches = [];
+  let dupListed = 0;
 
   estData.forEach(r0 => {
     const r = rowFor(r0, date);
@@ -4153,21 +4154,32 @@ function runLookupRaw() {
        shift exists while last night's shift is still running. */
     const prevShift = parseShift(shiftFor(r, addDays(date, -1)));
     const overnight = prevShift && prevShift[1] < prevShift[0];
-    const p = [
+    /* Leave / Absent show EVERYONE with a record for the selected day (not only the agents whose shift is running at this minute).
+       The exception: while last night's overnight shift is still running, today's record waits and last night's record is used. */
+    const dayOn = !isOff(r[dayName(date)]);
+    const prevRunning = !!(overnight && mins < prevShift[1]);
+    const useDay = dayOn && !prevRunning;
+    let listed = false;      // agent already listed under Leave / Absent but still working part of the day (counted once in the % of team)
+    const p = (useDay ? recFor(ptoList, r.Name, date) : null) || [
       recFor(ptoList, r.Name, date),
       overnight ? recFor(ptoList, r.Name, addDays(date, -1)) : null
     ].find(x => x && isWithinShift(x, r));
 
-    /* Half-day PTO: on leave only while the covered half is running, otherwise the agent is treated as working */
-    const hp = p ? null : halfNow(r, date, mins, overnight);
+    /* Half-day PTO: listed all day; the agent counts as Working again outside the covered half */
+    const hpNow = p ? null : halfNow(r, date, mins, overnight);
+    const hpDay = (p || hpNow || !useDay) ? null : halfFor(r.Name, date, shiftFor(r, date));
+    const hp = hpNow || hpDay;
     if (p || hp) {
       pto.push({ name: r.Name, reason: p ? (p.Reason || 'Leave') : `${hp.reason} (½ day · ${hp.label})` });
-      return;
+      if (p || hpNow) return;
+      listed = true;
     }
-    const co = calledOffList.find(x => normName(x.Name) === normName(r.Name) && isWithinShift(x, r));
-    if (co && !hasLoggedIn(co, r)) {
-      calledOff.push({ name: r.Name, reason: co.Reason || 'No Reason Provided' });
-      return;
+    const coRec = (useDay ? recFor(calledOffList, r.Name, date) : null) || calledOffList.find(x => normName(x.Name) === normName(r.Name) && isWithinShift(x, r));
+    if (coRec) {
+      calledOff.push({ name: r.Name, reason: coRec.Reason || 'No Reason Provided' });
+      /* Not working right now: still absent / not started yet. Running Late who has already logged in stays in Working too. */
+      if (!isWithinShift(coRec, r) || !hasLoggedIn(coRec, r)) { if (listed) { listed = false; } return; }
+      listed = true;
     }
 
     const st = getStatus(r, date, time);
@@ -4181,6 +4193,7 @@ function runLookupRaw() {
     if (lt != null && lt > mins && lt <= mins + 30) upLunches.push({ name: r.Name, sup: r.Supervisor, time: fmtAMPM(toHHMM(lt)), ph: phTime(date, lt) });
 
     w.push({ name: r.Name, sup: r.Supervisor, type: st.toLowerCase(), tx: txFrom });
+    if (listed) dupListed++;
     if (st === 'Break') {
       const k = breakList(r).find(k => mins >= k.t && mins < k.t + k.len);
       b.push({ name: r.Name, sup: r.Supervisor, time: formatTimeRange(toHHMM(k.t), k.len), ph: phRange(date, k.t, k.len), lact: k.lact });
@@ -4206,7 +4219,7 @@ function runLookupRaw() {
     }
   });
 
-  const total = w.length + pto.length + calledOff.length;
+  const total = w.length + pto.length + calledOff.length - dupListed;
   const pct = n => (total ? ((n / total) * 100).toFixed(1) : 0) + '% of team';
   [['workingCount', 'staffingPercent', w.length], ['breakCount', 'breakPercent', b.length],
    ['lunchCount', 'lunchPercent', l.length], ['ptoCount', 'ptoPercent', pto.length],
@@ -10386,5 +10399,73 @@ html.xmas-off .xmas-hat,html.xmas-off .xmas-deco{display:none!important}
 })();
 </script>
 
+<style id="quick-jump-css">
+.agn{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.agn:hover{color:var(--blue);text-decoration:underline}
+#qjBtn{margin-left:auto;display:inline-flex;gap:8px;align-items:center;border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+#qjBtn kbd,#qj kbd{font:11px/1 inherit;border:1px solid var(--border);border-radius:4px;padding:2px 5px;background:var(--paper)}
+#qjBg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:10000;display:flex;align-items:flex-start;justify-content:center;padding:12vh 12px 0}
+#qjBg[hidden]{display:none}
+#qj{width:min(560px,100%);background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.3);overflow:hidden}
+#qj input{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);padding:14px 16px;font-size:16px;background:transparent;color:inherit;outline:none}
+#qjList{max-height:50vh;overflow:auto;padding:6px}
+.qj-h{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 10px 4px}
+.qj-i{display:flex;gap:10px;align-items:baseline;padding:8px 10px;border-radius:8px;cursor:pointer}
+.qj-i.on{background:var(--paper);outline:1px solid var(--blue)}.qj-i small{color:var(--muted);margin-left:auto}
+#qj .qj-f{padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+</style>
+<div id="qjBg" hidden><div id="qj" role="dialog" aria-label="Quick jump"><input id="qjIn" placeholder="Jump to a tab or find an agent…" autocomplete="off"><div id="qjList"></div><div class="qj-f"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close</div></div></div>
+<script id="quick-jump-js">
+(function(){
+const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let nmap=new Map(),names=[],nLen=-1,items=[],sel=0;
+function sync(){if(typeof estData==='undefined'||estData.length===nLen)return;nLen=estData.length;nmap=new Map();names=[];
+  estData.forEach(r=>{const k=normName(r.Name);if(!r.Name||nmap.has(k))return;nmap.set(k,r.Name);names.push({n:r.Name,s:r.Supervisor||''});});}
+function tabs(){const seen=new Set(),out=[];document.querySelectorAll('a.tab-btn[data-tab]').forEach(a=>{
+  if(seen.has(a.dataset.tab)||a.hidden||a.style.display==='none')return;seen.add(a.dataset.tab);
+  const g=a.closest('.nav-group');out.push({id:a.dataset.tab,t:a.dataset.title||a.textContent.trim().replace(/\s+/g,' '),g:g?g.dataset.group:'Forms'});});return out;}
+window.openAgentAnywhere=function(name){
+  if(typeof ssAgents!=='undefined'){for(const k of ssAgents.keys())if(normName(k)===normName(name)){ssOpenAgent(k);return;}}
+  try{localStorage.setItem(AGSUM_KEY,name)}catch(e){}
+  const s=$('agSumAgent'),p=$('agSumSup');if(p&&[...p.options].some(o=>o.value===ALL))p.value=ALL;
+  if(s)s.value=[...s.options].some(o=>o.value===name)?name:'';
+  showTab('agentSumTab');if(typeof buildAgentSummary==='function')buildAgentSummary();};
+const rec=()=>{try{return JSON.parse(localStorage.getItem('sup_qj_recent')||'[]')}catch(e){return[]}};
+function remember(it){try{const r=rec().filter(x=>!(x.k===it.k&&x.v===it.v));r.unshift({k:it.k,v:it.v});localStorage.setItem('sup_qj_recent',JSON.stringify(r.slice(0,5)));}catch(e){}}
+function build(q){sync();const T=tabs(),Q=nz(q).split(/\s+/).filter(Boolean),out=[];
+  const hit=s=>Q.every(w=>nz(s).includes(w)),tabItem=t=>({k:'t',v:t.id,t:t.t,s:t.g,h:'Tabs'}),agItem=a=>({k:'a',v:a.n,t:a.n,s:a.s,h:'Agents'});
+  if(!Q.length){rec().forEach(r=>{const o=r.k==='t'?T.find(t=>t.id===r.v):names.find(a=>a.n===r.v);if(o)out.push({...(r.k==='t'?tabItem(o):agItem(o)),h:'Recent'});});
+    T.slice(0,8).forEach(t=>out.push(tabItem(t)));return out;}
+  T.filter(t=>hit(t.t+' '+t.g)).sort((a,b)=>nz(b.t).startsWith(Q[0])-nz(a.t).startsWith(Q[0])).slice(0,8).forEach(t=>out.push(tabItem(t)));
+  names.filter(a=>hit(a.n)).sort((a,b)=>nz(b.n).startsWith(Q[0])-nz(a.n).startsWith(Q[0])).slice(0,8).forEach(a=>out.push(agItem(a)));
+  return out;}
+function draw(){const L=$('qjList');let h='',last='';
+  items.forEach((it,i)=>{if(it.h!==last){h+=`<div class="qj-h">${it.h}</div>`;last=it.h;}
+    h+=`<div class="qj-i${i===sel?' on':''}" data-i="${i}"><span>${it.k==='a'?'👤':'📄'}</span><span>${esc(it.t)}</span><small>${esc(it.s)}</small></div>`;});
+  L.innerHTML=h||'<div class="qj-h">No matches</div>';const on=L.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'});}
+function pick(i){const it=items[i];if(!it)return;remember(it);close();if(it.k==='t')showTab(it.v);else openAgentAnywhere(it.v);}
+function open(){$('qjBg').hidden=false;$('qjIn').value='';items=build('');sel=0;draw();$('qjIn').focus();}
+function close(){$('qjBg').hidden=true;}
+$('qjIn').addEventListener('input',e=>{items=build(e.target.value);sel=0;draw();});
+$('qjList').addEventListener('click',e=>{const r=e.target.closest('.qj-i');if(r)pick(+r.dataset.i);});
+$('qjBg').addEventListener('mousedown',e=>{if(e.target.id==='qjBg')close();});
+$('qjIn').addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){sel=Math.min(sel+1,items.length-1);draw();e.preventDefault();}
+  else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);draw();e.preventDefault();}
+  else if(e.key==='Enter'){pick(sel);e.preventDefault();}
+  else if(e.key==='Escape'){close();e.stopPropagation();}});
+document.addEventListener('keydown',e=>{const t=e.target,typing=t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||(t&&t.isContentEditable);
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();open();}
+  else if(e.key==='/'&&!typing&&$('qjBg').hidden){e.preventDefault();open();}});
+const b=document.createElement('button');b.id='qjBtn';b.type='button';b.innerHTML='🔍 Search <kbd>Ctrl K</kbd>';b.onclick=open;
+(document.querySelector('.page-head')||document.body).appendChild(b);
+/* agent names in tables become clickable and open the agent panel */
+let busy=0;function mark(){busy=0;sync();document.querySelectorAll('.tab-panel:not([hidden]) td').forEach(td=>{
+  if(td.classList.contains('agn')||td.hasAttribute('onclick')||td.querySelector('a,button,input,select'))return;
+  const x=td.textContent.trim();if(x.length>60||!x)return;const n=nmap.get(normName(x));if(n){td.classList.add('agn');td.dataset.agn=n;td.title='Open agent panel';}});}
+const sched=()=>{if(!busy)busy=setTimeout(mark,250);};
+new MutationObserver(sched).observe(document.body,{childList:true,subtree:true});sched();
+document.addEventListener('click',e=>{const c=e.target.closest('td.agn[data-agn]');if(c&&!e.target.closest('a,button,input,select'))openAgentAnywhere(c.dataset.agn);});
+})();
+</script>
 </body>
 </html>
