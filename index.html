@@ -10538,8 +10538,10 @@ if(rb){const u=document.createElement('span');u.id='updAgo';rb.before(u);
 #mbar{display:none}
 @media(max-width:900px){
  body{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+ body.nav-open #mbar{display:none}
+ .side{height:100vh;height:100dvh}
  #mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:900;background:var(--surface,#fff);border-top:1px solid var(--border,#d9dde4);padding-bottom:env(safe-area-inset-bottom)}
- #mbar button{flex:1;border:0;background:none;color:var(--ink,#111827);padding:8px 2px;font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px}
+ #mbar button{flex:1;text-align:center;line-height:1.1;border:0;background:none;color:var(--ink,#111827);padding:8px 2px;font:inherit;font-size:10px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px}
  #mbar button span{font-size:19px;line-height:1}
  .controls select,.controls input,.controls button,.tbar input,.tbar button{min-height:40px;font-size:16px}
  .tbar{flex-wrap:wrap}.tbar input{flex:1;min-width:0}
@@ -10579,10 +10581,12 @@ function addNotes(name){const d=document.getElementById('agDrawer');const at=d&&
 const _o=window.ssOpenAgent;if(typeof _o==='function')window.ssOpenAgent=function(n){const x=_o.apply(this,arguments);try{addNotes(n);}catch(e){console.warn(e);}return x;};
 /* ---- mobile bottom bar ---- */
 const bar=document.createElement('div');bar.id='mbar';bar.setAttribute('role','navigation');
-bar.innerHTML='<button data-a="home"><span>🏠</span>Dashboard</button><button data-a="find"><span>🔍</span>Search</button><button data-a="att"><span>🗓️</span>Attendance</button><button data-a="perf"><span>📊</span>Performance</button><button data-a="menu"><span>☰</span>Menu</button>';
-bar.addEventListener('click',e=>{const a=e.target.closest('button');if(!a)return;const k=a.dataset.a;
-  if(k==='home')showTab('lookupTab');else if(k==='att')showTab('calledOffTab');else if(k==='perf')showTab('scoreSumTab');
-  else if(k==='find'){const q=document.getElementById('qjBtn');if(q)q.click();}else document.body.classList.add('nav-open');});
+bar.innerHTML='<button data-g="Overview"><span>🏠</span>Overview</button><button data-g="Schedule &amp; coverage"><span>📅</span>Schedule &amp; Coverage</button><button data-g="Attendance"><span>🗓️</span>Attendance</button><button data-g="Performance"><span>📊</span>Performance</button><button data-g="Help"><span>❓</span>Help</button>';
+bar.addEventListener('click',e=>{const a=e.target.closest('button');if(!a)return;const g=a.dataset.g;
+  document.body.classList.add('nav-open');
+  document.querySelectorAll('nav.tabs .nav-group').forEach(n=>{const l=n.querySelector('.nav-label');if(!l)return;
+    const want=(n.dataset.group||'').toLowerCase()===g.toLowerCase().replace('&amp;','&'),open=l.getAttribute('aria-expanded')==='true';
+    if(want&&!open)l.click();});});
 document.body.appendChild(bar);
 })();
 </script>
@@ -10592,6 +10596,7 @@ document.body.appendChild(bar);
  .ctl-toggle{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:6px 0;padding:10px 12px;min-height:44px;border:1px solid var(--border,#d9dde4);border-radius:10px;background:var(--surface,#fff);color:var(--ink,#111827);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
  .ctl-toggle .ct-sum{flex:1;font-weight:400;color:var(--muted,#6b7280);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  #lookupTab .controls.ctl-hide{display:none}
+ body.ctl-collapsed .page-head .head-tools,body.ctl-collapsed .page-head .head-clock,body.ctl-collapsed #qjBtn{display:none!important}
 }
 </style>
 <script id="ctl-toggle-js">
@@ -10600,9 +10605,9 @@ const c=document.querySelector('#lookupTab .controls');if(!c)return;
 const KEY='sup_filters_hidden',b=document.createElement('button');b.type='button';b.className='ctl-toggle';b.setAttribute('aria-controls','lookupControls');c.id='lookupControls';
 let hidden=false;try{hidden=localStorage.getItem(KEY)==='1';}catch(e){}
 const val=id=>{const e=document.getElementById(id);if(!e)return'';return e.tagName==='SELECT'?(e.options[e.selectedIndex]||{}).text||'':e.value;};
-function sum(){const d=val('selectedDate'),t=val('interval'),s=val('supervisor');return[d,t,s].filter(Boolean).join(' · ');}
-function paint(){c.classList.toggle('ctl-hide',hidden);b.setAttribute('aria-expanded',String(!hidden));
-  b.innerHTML=`<span>⚙️ Filters ${hidden?'▸':'▾'}</span><span class="ct-sum">${hidden?esc(sum()):'Tap to hide'}</span>`;}
+function sum(){const d=val('selectedDate'),t=val('interval'),s=val('supervisor'),u=(document.getElementById('updAgo')||{}).textContent;return[d,t,s,u].filter(Boolean).join(' · ');}
+function paint(){c.classList.toggle('ctl-hide',hidden);document.body.classList.toggle('ctl-collapsed',hidden);b.setAttribute('aria-expanded',String(!hidden));
+  b.innerHTML=`<span>⚙️ Filters &amp; tools ${hidden?'▸':'▾'}</span><span class="ct-sum">${hidden?esc(sum()):'Tap to hide'}</span>`;}
 b.onclick=()=>{hidden=!hidden;try{localStorage.setItem(KEY,hidden?'1':'0');}catch(e){}paint();};
 c.before(b);paint();
 ['selectedDate','interval','supervisor'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('change',()=>{if(hidden)paint();});});
