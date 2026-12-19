@@ -7516,7 +7516,7 @@ function openPopupForm(title, url, noteHtml) {
     m = document.createElement('div');
     m.id = 'disputeModal'; m.className = 'dm-back'; m.hidden = true;
     m.innerHTML = '<div class="dm-box" role="dialog" aria-modal="true" aria-label="Form">' +
-      '<div class="dm-head"><b id="disputeTitle"></b><button type="button" class="dm-x" aria-label="Close" onclick="closeDisputeModal()">✕</button></div>' +
+      '<div class="dm-head"><b id="disputeTitle"></b><a id="dmOpen" target="_blank" rel="noopener">Open in browser ↗</a><button type="button" class="dm-x" aria-label="Close" onclick="closeDisputeModal()">✕</button></div>' +
       '<div id="disputeNote" class="dm-note" hidden></div>' +
       '<iframe id="disputeFrame" title="Form"></iframe></div>';
     m.addEventListener('click', e => { if (e.target === m) closeDisputeModal(); });
@@ -7527,6 +7527,7 @@ function openPopupForm(title, url, noteHtml) {
   $('disputeNote').innerHTML = noteHtml || '';
   $('disputeNote').hidden = !noteHtml;
   $('disputeFrame').src = url;
+  { const o = $('dmOpen'); if (o) o.href = url.replace(/[?&]embedded=true/, ''); }
   m.hidden = false;
   document.body.style.overflow = 'hidden';
 }
@@ -10527,6 +10528,62 @@ const rb=document.getElementById('refreshBtn');
 if(rb){const u=document.createElement('span');u.id='updAgo';rb.before(u);
   const tick=()=>{const t=typeof lastUpdated!=='undefined'&&lastUpdated;if(!t){u.textContent='';return;}const m=Math.round((Date.now()-new Date(t))/60000);
     u.textContent=m<1?'Updated just now':`Updated ${m} min ago`;u.classList.toggle('old',m>=15);};tick();setInterval(tick,30000);}
+})();
+</script>
+<style id="mobile-notes-css">
+.cn-box{margin-top:18px;border:1px solid var(--border,#d9dde4);border-radius:10px;padding:12px 14px}
+.cn-box h4{margin:0 0 6px;font-size:14px}.cn-item{border-top:1px solid var(--line,#e5e7eb);padding:7px 0;font-size:13px}.cn-item:first-of-type{border-top:0}
+.cn-item small{color:var(--muted,#6b7280)}.cn-box .ag-btn{margin-top:8px}
+#dmOpen{font-size:12px;margin:0 8px 0 auto;text-decoration:none;color:var(--blue,#2f5bea);white-space:nowrap}
+#mbar{display:none}
+@media(max-width:900px){
+ body{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+ #mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:900;background:var(--surface,#fff);border-top:1px solid var(--border,#d9dde4);padding-bottom:env(safe-area-inset-bottom)}
+ #mbar button{flex:1;border:0;background:none;color:var(--ink,#111827);padding:8px 2px;font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px}
+ #mbar button span{font-size:19px;line-height:1}
+ .controls select,.controls input,.controls button,.tbar input,.tbar button{min-height:40px;font-size:16px}
+ .tbar{flex-wrap:wrap}.tbar input{flex:1;min-width:0}
+ #qjBtn kbd{display:none}
+}
+@media(max-width:700px){
+ .dm-back{padding:0;align-items:stretch}
+ .dm-box{width:100%;height:100vh;height:100dvh;max-height:none;border-radius:0}
+ .dm-head{padding-top:calc(10px + env(safe-area-inset-top))}
+ .dm-note{max-height:84px}
+ .dm-box iframe{-webkit-overflow-scrolling:touch;min-height:0}
+}
+</style>
+<script id="mobile-notes-js">
+(function(){
+/* ---- coaching notes: connect these three after the Google Form exists (see reply) ---- */
+const COACH_FORM_URL='';          /* the form's .../viewform link */
+const COACH_AGENT_ENTRY='';       /* e.g. entry.1234567890 (Agent question, from Get pre-filled link) */
+const COACH_SHEET='Coaching Notes';/* name of the form's response tab */
+const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function csv(t){const R=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++;}else q=false;}else f+=c;}
+  else if(c=='"')q=true;else if(c==','){r.push(f);f='';}else if(c=='\n'){r.push(f);R.push(r);r=[];f='';}else if(c!='\r')f+=c;}
+  if(f||r.length){r.push(f);R.push(r);}return R;}
+let cache={t:0,rows:[]};
+async function notes(){if(Date.now()-cache.t<60000)return cache.rows;
+  const u=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(COACH_SHEET)}`;
+  const rows=csv(await (await fetch(u)).text()).slice(1);cache={t:Date.now(),rows};return rows;}
+function addNotes(name){const d=document.getElementById('agDrawer');const at=d&&d.querySelector('.ag-actions');if(!at||d.querySelector('.cn-box'))return;
+  const b=document.createElement('div');b.className='cn-box';at.before(b);
+  if(!COACH_FORM_URL){b.innerHTML='<h4>📝 Coaching notes</h4><small>Not connected yet. Add the Google Form link in the dashboard file to turn this on.</small>';return;}
+  b.innerHTML='<h4>📝 Coaching notes</h4><div class="cn-list"><small>Loading…</small></div><button type="button" class="ag-btn">+ Add note</button>';
+  b.querySelector('button').onclick=()=>{let u=COACH_FORM_URL.split('?')[0]+'?embedded=true';if(COACH_AGENT_ENTRY)u+='&'+COACH_AGENT_ENTRY+'='+encodeURIComponent(name);agDrawerClose();setTimeout(()=>openPopupForm('📝 Coaching note · '+name,u,''),0);};
+  notes().then(rows=>{const mine=rows.filter(r=>nz(r[1]).replace(/\W/g,'')===nz(name).replace(/\W/g,'')||(typeof normName==='function'&&normName(r[1])===normName(name))).reverse().slice(0,5);
+    b.querySelector('.cn-list').innerHTML=mine.length?mine.map(r=>`<div class="cn-item"><small>${esc((r[0]||'').split(' ')[0])}${r[2]?' · '+esc(r[2]):''}</small><br>${esc(r[3]||'')}</div>`).join(''):'<small>No notes yet.</small>';
+  }).catch(()=>{b.querySelector('.cn-list').innerHTML='<small>Could not load notes.</small>';});}
+const _o=window.ssOpenAgent;if(typeof _o==='function')window.ssOpenAgent=function(n){const x=_o.apply(this,arguments);try{addNotes(n);}catch(e){console.warn(e);}return x;};
+/* ---- mobile bottom bar ---- */
+const bar=document.createElement('div');bar.id='mbar';bar.setAttribute('role','navigation');
+bar.innerHTML='<button data-a="home"><span>🏠</span>Dashboard</button><button data-a="find"><span>🔍</span>Search</button><button data-a="att"><span>🗓️</span>Attendance</button><button data-a="perf"><span>📊</span>Performance</button><button data-a="menu"><span>☰</span>Menu</button>';
+bar.addEventListener('click',e=>{const a=e.target.closest('button');if(!a)return;const k=a.dataset.a;
+  if(k==='home')showTab('lookupTab');else if(k==='att')showTab('calledOffTab');else if(k==='perf')showTab('scoreSumTab');
+  else if(k==='find'){const q=document.getElementById('qjBtn');if(q)q.click();}else document.body.classList.add('nav-open');});
+document.body.appendChild(bar);
 })();
 </script>
 </body>
