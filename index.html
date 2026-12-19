@@ -7829,6 +7829,7 @@ function buildAgentSummary() {
   renderKpiCards();
   buildAgSumSchedule();
   const a = D.agents.find(x => x.name === sel.value);
+  window.agSumCopyData = null;
   if (!a) { box.innerHTML = '<div class="my-lbl">Pick an agent to see their summary.</div>'; return; }
   try { localStorage.setItem(AGSUM_KEY, a.name); } catch (e) {}
 
@@ -7875,6 +7876,8 @@ function buildAgentSummary() {
     scCard('AHT', '⏱ AHT') +
     scCard('Calls Handled', '📞 Calls handled', true) +
     scCard('Tickets Opened', '🎫 Tickets opened', true);
+  const mv = n => { const i = (scoreAll.find(x => x.name === n) || { i: -1 }).i; if (i < 0 || !myRow) return null; const v = myRow[i]; if (!v || /no data/i.test(v)) return null; const x = metricVal(v); return typeof x === 'number' ? x : null; };
+  window.agSumCopyData = { name: a.name, sup: a.sup, period: periodLabel, att: me.pct, qa: me.qa, wr: mv('Working Rate'), fcr: mv('FCR Count (First Contact Resolution)'), mis: mv('Misroutes') };
 
   /* Overall Metric Scorecard: the same table as Performance > Metric Scorecard (the agent's month rows and a Total row for several months) */
   const sCell = (v, i, n) => { if (/no data/i.test(v || '')) return '<td class="nodata">No Data</td>'; const b = mcsBand(mcsHeads[i], v, n); return `<td${b ? ` class="kc-${b}"` : ''}>${esc(naDash(v)) || '—'}</td>`; };
@@ -7904,7 +7907,7 @@ function buildAgentSummary() {
 
   agQaLast = { a, selYm, multi };
   box.innerHTML = `
-    <div class="trk-head"><div class="trk-title">${esc(a.name)} <small>· ${esc(a.sup)} · ${esc(periodLabel)}</small></div></div>
+    <div class="trk-head" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div class="trk-title">${esc(a.name)} <small>· ${esc(a.sup)} · ${esc(periodLabel)}</small></div><button type="button" class="present-btn" id="agSumCopyBtn" style="margin-left:auto" onclick="agSumCopy()" title="Copy this agent's coaching-log table for the months ticked above">📋 Copy summary</button></div>
     <div class="stats sum-cards five" style="margin-bottom:16px">${cards}</div>
     <h3 class="sum-h" style="margin-top:16px">Quality assurance</h3>
     <div class="panel"><div class="schedule-container" id="agSumQaBox">${agSumQaHtml()}</div></div>
@@ -10579,19 +10582,18 @@ setInterval(()=>{if(hidden)paint();},3000);
 </script>
 <script id="agsum-copy-js">
 (function(){
-/* Coaching-log style summary: KPI | Target | Actual | Status. Used by the side panel's and the Agent Summary tab's Copy summary buttons. */
-const ROWS=[['Attendance','≥95%',a=>a.att,v=>v>=95,1],['Call & Ticket Quality','≥95%',a=>a.qa,v=>v>=95,1],
-  ['First Contact Resolution (FCR)','≥82%',a=>a.fcr,v=>v>=82,2],['Work Rate','≥75%',a=>a.wr,v=>v>=75,2],
-  ['Misroute Rate','<1.03%',a=>a.mis,v=>v<1.03,null]];
+/* Coaching-log style summary: KPI | Target | Actual | Status. Side panel button = Performance Summary month; Agent Summary button = months ticked at the top of that tab. */
+const ROWS=[['Attendance','≥95%','att',1,v=>v>=95],['Call & Ticket Quality','≥95%','qa',1,v=>v>=95],
+  ['First Contact Resolution (FCR)','≥82%','fcr',2,v=>v>=82],['Work Rate','≥75%','wr',2,v=>v>=75],['Misroute Rate','<1.03%','mis',null,v=>v<1.03]];
 const say=m=>{if(typeof toast==='function')toast(m);};
 const E=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-function model(a){const mm=AG_MEASURES.find(m=>m.k==='mis');
-  return ROWS.map(([kpi,tg,get,ok,d])=>{const v=get(a);let act=v==null?'—':d==null?String(agVal(a,mm)):v.toFixed(d)+'%';
-    return {kpi,tg,act,st:v==null?'N/A':ok(v)?'MET':'NOT MET'};});}
-function html(a,rows){const c=st=>st==='MET'?'#92D050':st==='NOT MET'?'#FFC000':'#ffffff';
+function model(v){return ROWS.map(([kpi,tg,k,d,ok])=>{const x=v[k];
+  const act=x==null?'—':d==null?(v.misText!=null?String(v.misText):String(+x.toFixed(2))):x.toFixed(d)+'%';
+  return {kpi,tg,act,st:x==null?'N/A':ok(x)?'MET':'NOT MET'};});}
+function html(head,rows){const c=st=>st==='MET'?'#92D050':st==='NOT MET'?'#FFC000':'#ffffff';
   const td='border:1px solid #000;padding:2px 8px;text-align:center;font-family:Times New Roman,serif;font-size:12pt';
   const th='border:1px solid #000;padding:2px 10px;text-align:center;font-family:Times New Roman,serif;font-size:16pt;font-weight:bold';
-  return `<p style="font-family:Calibri,Arial,sans-serif;margin:0 0 4px">${E(a.name)} (${E(a.sup)}) - ${E(ssYmLabel(ssCtx.cym))}</p>`+
+  return `<p style="font-family:Calibri,Arial,sans-serif;margin:0 0 4px">${E(head)}</p>`+
    `<table style="border-collapse:collapse;border:1px solid #000"><tr><td colspan="4" style="border:1px solid #000;text-align:center;font-family:Calibri,Arial,sans-serif;font-weight:bold;color:#555;padding:2px">COACHING LOG</td></tr>`+
    `<tr><th style="${th}">KPI</th><th style="${th}">Target</th><th style="${th}">Actual</th><th style="${th};font-size:11pt">Status<br>(Met/Not Met)</th></tr>`+
    rows.map(r=>`<tr><td style="${td};text-align:left">${E(r.kpi)}</td><td style="${td}">${E(r.tg)}</td><td style="${td}">${E(r.act)}</td><td style="${td};background:${c(r.st)}">${r.st}</td></tr>`).join('')+`</table>`;}
@@ -10600,17 +10602,12 @@ async function put(h,t){try{if(window.ClipboardItem&&navigator.clipboard&&naviga
   try{const d=document.createElement('div');d.contentEditable='true';d.style.cssText='position:fixed;left:-9999px;top:0';d.innerHTML=h;document.body.appendChild(d);
     const r=document.createRange();r.selectNodeContents(d);const s=getSelection();s.removeAllRanges();s.addRange(r);const ok=document.execCommand('copy');s.removeAllRanges();d.remove();if(ok)return true;}catch(e){}
   try{await navigator.clipboard.writeText(t);return true;}catch(e){}return false;}
-window.agCopy=async function(){const a=ssAgents.get(agDrawerName);if(!a)return;const rows=model(a);
-  const text=[`${a.name} (${a.sup}) - ${ssYmLabel(ssCtx.cym)}`,'COACHING LOG','KPI\tTarget\tActual\tStatus (Met/Not Met)'].concat(rows.map(r=>[r.kpi,r.tg,r.act,r.st].join('\t'))).join('\n');
-  say(await put(html(a,rows),text)?'Summary copied':'Could not copy');};
-/* Agent Summary tab button */
-const c=document.querySelector('#agentSumTab > .controls');if(!c)return;
-const b=document.createElement('button');b.type='button';b.className='present-btn';b.id='agSumCopyBtn';b.textContent='📋 Copy summary';b.title='Copy this agent\u2019s coaching-log table (paste into Word or Excel)';c.appendChild(b);
-const find=n=>{if(typeof ssAgents==='undefined')return null;for(const k of ssAgents.keys())if(normName(k)===normName(n))return k;return null;};
-b.onclick=()=>{const name=(document.getElementById('agSumAgent')||{}).value;if(!name){say('Pick an agent first');return;}
-  let k=find(name);if(!k&&typeof buildScoreSummary==='function'){try{buildScoreSummary();}catch(e){}k=find(name);}
-  if(!k){say('Open Performance > Summary once, then try again');return;}
-  agDrawerName=k;window.agCopy();};
+async function out(head,v){const rows=model(v);
+  const text=[head,'COACHING LOG','KPI\tTarget\tActual\tStatus (Met/Not Met)'].concat(rows.map(r=>[r.kpi,r.tg,r.act,r.st].join('\t'))).join('\n');
+  say(await put(html(head,rows),text)?'Summary copied':'Could not copy');}
+window.agCopy=function(){const a=ssAgents.get(agDrawerName);if(!a)return;
+  out(`${a.name} (${a.sup}) - ${ssYmLabel(ssCtx.cym)}`,{att:a.att,qa:a.qa,fcr:a.fcr,wr:a.wr,mis:a.mis,misText:agVal(a,AG_MEASURES.find(m=>m.k==='mis'))});};
+window.agSumCopy=function(){const d=window.agSumCopyData;if(!d){say('Pick an agent first');return;}out(`${d.name} (${d.sup}) - ${d.period}`,d);};
 })();
 </script>
 </body>
