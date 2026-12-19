@@ -10586,5 +10586,28 @@ bar.addEventListener('click',e=>{const a=e.target.closest('button');if(!a)return
 document.body.appendChild(bar);
 })();
 </script>
+<style id="ctl-toggle-css">
+.ctl-toggle{display:none}
+@media(max-width:900px){
+ .ctl-toggle{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:6px 0;padding:10px 12px;min-height:44px;border:1px solid var(--border,#d9dde4);border-radius:10px;background:var(--surface,#fff);color:var(--ink,#111827);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+ .ctl-toggle .ct-sum{flex:1;font-weight:400;color:var(--muted,#6b7280);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #lookupTab .controls.ctl-hide{display:none}
+}
+</style>
+<script id="ctl-toggle-js">
+(function(){
+const c=document.querySelector('#lookupTab .controls');if(!c)return;
+const KEY='sup_filters_hidden',b=document.createElement('button');b.type='button';b.className='ctl-toggle';b.setAttribute('aria-controls','lookupControls');c.id='lookupControls';
+let hidden=false;try{hidden=localStorage.getItem(KEY)==='1';}catch(e){}
+const val=id=>{const e=document.getElementById(id);if(!e)return'';return e.tagName==='SELECT'?(e.options[e.selectedIndex]||{}).text||'':e.value;};
+function sum(){const d=val('selectedDate'),t=val('interval'),s=val('supervisor');return[d,t,s].filter(Boolean).join(' · ');}
+function paint(){c.classList.toggle('ctl-hide',hidden);b.setAttribute('aria-expanded',String(!hidden));
+  b.innerHTML=`<span>⚙️ Filters ${hidden?'▸':'▾'}</span><span class="ct-sum">${hidden?esc(sum()):'Tap to hide'}</span>`;}
+b.onclick=()=>{hidden=!hidden;try{localStorage.setItem(KEY,hidden?'1':'0');}catch(e){}paint();};
+c.before(b);paint();
+['selectedDate','interval','supervisor'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('change',()=>{if(hidden)paint();});});
+setInterval(()=>{if(hidden)paint();},3000);
+})();
+</script>
 </body>
 </html>
