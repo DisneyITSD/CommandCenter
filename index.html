@@ -3805,7 +3805,13 @@ function chatBadge(n) {
 async function chatPollBadge() {
   const id = chatUserId();
   if (!CHAT_URL || !id || document.hidden) return;
-  try { const j = await chatApi({ action: 'unread', u: id }); chatBadge(j.count); } catch (e) { /* stay quiet in the background */ }
+  try {
+    if (!chat.me && !window.chatMeName) { try { window.chatMeName = (await chatApi({ action: 'me', u: id })).name; } catch (e) {} }
+    let n;
+    try { n = chatMine((await chatApi({ action: 'threads', u: id })).threads).reduce((a, x) => a + (x.unread || 0), 0); }
+    catch (e) { if (e.login) throw e; n = (await chatApi({ action: 'unread', u: id })).count; }
+    chatBadge(n);
+  } catch (e) { /* stay quiet in the background */ }
 }
 setTimeout(chatPollBadge, 4000);
 setInterval(chatPollBadge, 60000);
@@ -3946,10 +3952,18 @@ function chatDrawHead() {
   sub += !chat.me.own ? ' · <a onclick="chatSignOut()">Not you?</a>' : (chatToken() ? ' · <a onclick="chatSignOut()">Lock chat</a>' : '');
   el.innerHTML = t + '<small class="chat-who">' + sub + '</small>';
 }
+/* Supervisors see only the agents who are under them in the roster. An admin or manager who is not a roster supervisor sees everyone. */
+function chatMine(list) {
+  const nm = (chat.me && chat.me.name) || window.chatMeName || '';
+  if (!nm || typeof estData === 'undefined' || !estData || !estData.length) return list;
+  const key = normName(nm);
+  if (!estData.some(a => normName(a.Supervisor) === key)) return list;
+  return list.filter(t => { const a = findAgent(t.name); return a ? normName(a.Supervisor) === key : !!t.last; });
+}
 function chatDrawThreads() {
   const box = $('chatThreads'); if (!box) return;
   const q = ($('chatSearch').value || '').trim().toLowerCase();
-  const list = chat.threads.filter(t => !q || t.name.toLowerCase().includes(q));
+  const list = chatMine(chat.threads).filter(t => !q || t.name.toLowerCase().includes(q));
   box.innerHTML = list.length ? list.map(t => '<button type="button" class="chat-th' + (t.u === chat.thread ? ' on' : '') + '" data-u="' + chatEsc(t.u) + '"><b><span>' + chatEsc(t.name) + '</span>'
     + (t.unread ? '<i class="dot" style="font-style:normal">' + t.unread + '</i>' : '') + '</b><small>' + (t.last ? (t.lastRole === 'sup' ? 'Reply sent · ' : '') + chatEsc(t.last) : 'No messages yet') + '</small></button>').join('')
     : '<div class="chat-empty">No agents found.</div>';
