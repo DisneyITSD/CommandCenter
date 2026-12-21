@@ -2376,7 +2376,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 </section>
 
 <section class="tab-panel" id="disputesTab" hidden>
-  <p><select id="dpShow"><option value="pending">Pending</option><option value="approved">Approved</option><option value="denied">Denied</option><option value="all">All</option></select> <span id="dpDates">Month <input type="month" id="dpMonth" aria-label="Shift month"> or shift date <input type="date" id="dpFrom" aria-label="Shift date from"> to <input type="date" id="dpTo" aria-label="Shift date to"> <button type="button" id="dpClear">Clear</button></span> <button type="button" id="dpRefresh">Refresh</button></p>
+  <p><select id="dpShow"><option value="pending">Pending</option><option value="approved">Approved</option><option value="denied">Denied</option><option value="all">All</option></select> <details id="dpDates" style="display:inline-block;position:relative;vertical-align:middle"><summary id="dpMonthSum" style="cursor:pointer;padding:6px 10px;border:1px solid var(--border);border-radius:999px">All months</summary><div id="dpMonths" class="panel" style="position:absolute;z-index:20;min-width:190px;max-height:300px;overflow:auto;margin-top:4px"></div></details> <button type="button" id="dpRefresh">Refresh</button></p>
   <div id="dpList"></div>
 </section>
 
@@ -11005,6 +11005,7 @@ html.xmas-off .xmas-deco *{animation:none!important}
 /* Dispute approvals: uses the chat sign-in; the server allows supervisors only */
 (() => {
   let items = [], mis = false, sortBy = '', sortDir = 1;
+  const months = new Set();
   const box = () => $('dpList');
   const say = t => { box().textContent = t; };
   /* sign in from here (same login as the Chat page) */
@@ -11041,8 +11042,12 @@ html.xmas-off .xmas-deco *{animation:none!important}
   }
   function draw() {
     $('dpDates').hidden = mis;      // misroutes have no shift date
-    const from = $('dpFrom').value, to = $('dpTo').value;
-    const inRange = x => { const month = $('dpMonth').value; if (mis || (!month && !from && !to)) return true; const d = ymd(field(x, /shift date/i)); if (month) return d.startsWith(month); return (!from || d >= from) && (!to || d <= to); };
+    const monthOf = x => ymd(field(x, /shift date/i)).slice(0, 7);
+    const label = m => new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const all = [...new Set(items.filter(x => x.gid !== '1993477318').map(monthOf).filter(m => /^\d{4}-\d\d$/.test(m)))].sort().reverse();
+    $('dpMonths').innerHTML = all.map(m => `<label style="display:block;white-space:nowrap"><input type="checkbox" value="${m}" ${months.has(m) ? 'checked' : ''}> ${label(m)}</label>`).join('') + '<p><button type="button" id="dpClear">All months</button></p>';
+    $('dpMonthSum').textContent = (months.size === 0 ? 'All months' : months.size === 1 ? label([...months][0]) : months.size + ' months') + ' ▾';
+    const inRange = x => mis || !months.size || months.has(monthOf(x));
     const list = items.filter(x => (x.gid === '1993477318') === mis && inRange(x) && ($('dpShow').value === 'all' || $('dpShow').value === (!x.status ? 'pending' : /^approved$/i.test(x.status) ? 'approved' : /^(denied|rejected|declined)$/i.test(x.status) ? 'denied' : '')));
     if (!list.length) return say('No disputes to show.');
     const keys = [...new Set(list.flatMap(x => x.fields.map(f => f[0])))];
@@ -11120,16 +11125,9 @@ html.xmas-off .xmas-deco *{animation:none!important}
     sortDir = sortBy === th.dataset.sort ? -sortDir : 1; sortBy = th.dataset.sort; draw();
   });
   $('dpShow').onchange = draw;
-  $('dpMonth').onchange = () => { $('dpFrom').value = $('dpTo').value = ''; draw(); };
-  $('dpFrom').onchange = $('dpTo').onchange = () => { $('dpMonth').value = ''; draw(); };
-  $('dpClear').onclick = () => { $('dpMonth').value = ''; $('dpFrom').value = $('dpTo').value = ''; draw(); };
-  $('dpRefresh').onclick = load;
-  const open = m => () => {
-    mis = m;
-    const panel = $(m ? 'misDisputesTab' : 'disputesTab'), other = $(m ? 'disputesTab' : 'misDisputesTab');
-    while (other.firstChild) panel.appendChild(other.firstChild);
-    load();
-  };
+  $('dpMonths').addEventListener('change', e => { e.target.checked ? months.add(e.target.value) : months.delete(e.target.value); draw(); });
+  $('dpMonths').addEventListener('click', e => { if (e.target.id === 'dpClear') { e.stopPropagation(); months.clear(); draw(); } });
+  document.addEventListener('click', e => { if ($('dpDates').open && !$('dpDates').contains(e.target)) $('dpDates').open = false; });
   TAB_RENDERERS.disputesTab = open(false);
   TAB_RENDERERS.misDisputesTab = open(true);
   if (/^#(misD|d)isputesTab$/.test(location.hash)) showTab(location.hash.slice(1));
