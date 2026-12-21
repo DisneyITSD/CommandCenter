@@ -5614,6 +5614,8 @@ const recCols = kind => {
 /* a clock value from the ATTENDANCE TIME tab / the Called Off tab as h:mm AM/PM (blank and FALSE as '') */
 /* Actual log-in / log-out of an Absenteeism record: read straight from the LOLI Actual sheet for every record (same shift matching as the calendar).
    Blank (—) when the agent has no LOLI record for that shift, or the last session has no log-out yet. */
+const recClock = v => { const t = String(v ?? '').trim(); if (!t || up(t) === 'FALSE') return ''; const m = parseClock(t); return m == null ? t : fmtAMPM(toHHMM(m)); };
+/* Actual log-in / log-out of a Running Late / Left Early record: the LOLI first, then the ATTENDANCE TIME entry, then the Called Off tab's own columns */
 function recActual(r, te) {
   const d = normalizeDate(r['EST Date']);
   if (!d) return { login: '', logout: '' };
@@ -5621,11 +5623,11 @@ function recActual(r, te) {
   let shift = real ? shiftFor(real, d) : '';
   if (!parseShift(shift)) shift = normShift(r['Shift Time']);
   const rec = parseShift(shift) ? loliFor(ag, d, shift) : null;
-  if (!rec) return { login: '', logout: '' };
-  const open = typeof loliOpen === 'function' && loliOpen(ag, rec);      // last session has no log-out yet: not a final log-out
+  const e = te && te.get(normName(r.Name) + '|' + d);
+  const open = !!rec && typeof loliOpen === 'function' && loliOpen(ag, rec);      // last session has no log-out yet: not a final log-out
   return {
-    login: rec.login != null ? loliClock(rec.login) : '',
-    logout: rec.logout != null && !open ? loliClock(rec.logout) : ''
+    login: rec && rec.login != null ? loliClock(rec.login) : recClock(e?.login || r['Actual Login Time']),
+    logout: rec && rec.logout != null && !open ? loliClock(rec.logout) : recClock(e?.logout || r['Actual Logout Time'])
   };
 }
 const recordCell = (r, c) => {
