@@ -5403,7 +5403,7 @@ function rosterCalendarHtml({ r, cells, est }, today, ph) {
     const changed = c.shiftChg || c.supChg;
     if (changed) chg++;
     const time = !p ? 'OFF' : ph ? phRange(c.estDate || c.date, p[0], len) + ' PH' : convertShiftRange(c.shift) + ' EST';
-    return `<div class="cal-day st-${a.kind === 'partial' && dayPctHtml(a).includes('>100.0%</b>') ? 'present has-short' : a.kind}${changed ? ' chg-out' : ''}${c.date === today ? ' is-today' : ''}" title="${esc(ph && c.estDate ? `PH ${fmtDate(parseYMD(c.date))} · EST shift date ${fmtDate(parseYMD(c.estDate))} · ${a.text}` + (a.missed ? ' · ' + missedText(a) : '') + (actualTip(a) ? '\n' + actualTip(a) : '') : trackerTip(a))}">
+    return `<div data-d="${c.estDate || c.date}" data-a="${esc(r.Name)}" class="cal-day st-${a.kind === 'partial' && dayPctHtml(a).includes('>100.0%</b>') ? 'present has-short' : a.kind}${changed ? ' chg-out' : ''}${c.date === today ? ' is-today' : ''}" title="${esc(ph && c.estDate ? `PH ${fmtDate(parseYMD(c.date))} · EST shift date ${fmtDate(parseYMD(c.estDate))} · ${a.text}` + (a.missed ? ' · ' + missedText(a) : '') + (actualTip(a) ? '\n' + actualTip(a) : '') : trackerTip(a))}">
       <div class="cal-num">${parseYMD(c.date).getDate()}</div>
       ${dayPctBadge(a)}
       <div class="cal-status">${c.shiftChg ? '🔁 ' : ''}${time}</div>
@@ -11029,6 +11029,37 @@ html.xmas-off .xmas-deco *{animation:none!important}
     try { await chatApi({ action: 'decide', u: chatUserId(), gid: x.gid, row: x.row, stamp: x.stamp, status }, true); x.status = status; draw(); }
     catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
   });
+  /* Monthly view: Approve / Deny on days with a pending attendance dispute */
+  let cache = [], cachedAt = 0;
+  const cal = $('rosterCal');
+  const ymd = v => { const m = String(v).match(/(\d+)\/(\d+)\/(\d{4})/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : v; };
+  const field = (x, re) => (x.fields.find(([k]) => re.test(k) && !/submitted/i.test(k)) || ['', ''])[1];
+  async function decorate() {
+    if (!chatUserId() || !cal.querySelector('.cal-day[data-d]')) return;
+    if (Date.now() - cachedAt > 60000) {
+      cachedAt = Date.now();
+      try { cache = (await chatApi({ action: 'disputes', u: chatUserId() })).items; } catch (e) { cachedAt = 0; return; }
+    }
+    cal.querySelectorAll('.dp-day').forEach(n => n.remove());
+    cache.forEach((x, i) => {
+      if (x.status || x.gid === '1993477318') return;
+      const day = [...cal.querySelectorAll('.cal-day[data-d]')].find(c => c.dataset.d === ymd(field(x, /date/i)) && normName(c.dataset.a) === normName(field(x, /agent/i)));
+      if (!day) return;
+      const tip = x.fields.map(([k, v]) => k + ': ' + v).join('\n');
+      day.insertAdjacentHTML('beforeend', `<div class="dp-day cal-note" title="${esc(tip)}">⏳ ${esc(x.type)}<br><button type="button" data-i="${i}" data-s="Approved">✅ Approve</button> <button type="button" data-i="${i}" data-s="Denied">❌ Deny</button></div>`);
+    });
+  }
+  new MutationObserver(decorate).observe(cal, { childList: true });
+  cal.addEventListener('click', async e => {
+    const b = e.target.closest('.dp-day button');
+    if (!b) return;
+    e.stopPropagation();
+    const x = cache[b.dataset.i], status = b.dataset.s;
+    if (!confirm((status === 'Approved' ? 'Approve' : 'Deny') + ' this dispute?\n\n' + b.parentNode.title)) return;
+    b.disabled = true;
+    try { await chatApi({ action: 'decide', u: chatUserId(), gid: x.gid, row: x.row, stamp: x.stamp, status }, true); x.status = status; decorate(); }
+    catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
+  }, true);
   $('dpShow').onchange = draw;
   $('dpRefresh').onclick = load;
   const open = m => () => {
