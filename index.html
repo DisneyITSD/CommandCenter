@@ -2376,7 +2376,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 </section>
 
 <section class="tab-panel" id="disputesTab" hidden>
-  <p><select id="dpShow"><option value="pending">Pending</option><option value="approved">Approved</option><option value="denied">Denied</option><option value="all">All</option></select> <details id="dpDates" style="display:inline-block;position:relative;vertical-align:middle"><summary id="dpMonthSum" style="cursor:pointer;padding:6px 10px;border:1px solid var(--border);border-radius:999px">All months</summary><div id="dpMonths" class="panel" style="position:absolute;z-index:20;min-width:190px;max-height:300px;overflow:auto;margin-top:4px"></div></details> <button type="button" id="dpRefresh">Refresh</button></p>
+  <p><select id="dpShow"><option value="pending">Pending</option><option value="approved">Approved</option><option value="denied">Denied</option><option value="all">All</option></select> <details id="dpDates" style="display:inline-block;position:relative;vertical-align:middle"><summary id="dpMonthSum" style="cursor:pointer;padding:6px 10px;border:1px solid var(--border);border-radius:999px">All months</summary><div id="dpMonths" class="panel" style="position:absolute;z-index:20;min-width:190px;max-height:300px;overflow:auto;margin-top:4px"></div></details> <select id="dpSup" aria-label="Supervisor"></select> <button type="button" id="dpRefresh">Refresh</button></p>
   <div id="dpList"></div>
 </section>
 
@@ -11005,7 +11005,7 @@ html.xmas-off .xmas-deco *{animation:none!important}
 /* Dispute approvals: uses the chat sign-in; the server allows supervisors only */
 (() => {
   let items = [], mis = false, sortBy = '', sortDir = 1;
-  const months = new Set();
+  const months = new Set(), kept = new Set();
   const box = () => $('dpList');
   const say = t => { box().textContent = t; };
   /* sign in from here (same login as the Chat page) */
@@ -11031,9 +11031,18 @@ html.xmas-off .xmas-deco *{animation:none!important}
   }
   async function decide(x, status) {
     const send = () => chatApi({ action: 'decide', u: chatUserId(), gid: x.gid, row: x.row, stamp: x.stamp, status }, true);
-    try { if (!chatUserId()) throw Object.assign(new Error('not signed in'), { login: true }); await send(); }
-    catch (e) { if (!e.login && e.message !== 'unknown user') throw e; if (!await signIn()) throw new Error('sign-in cancelled'); await send(); }
+    try { if (!chatUserId()) throw Object.assign(new Error('not signed in'), { login: true }); return await send(); }
+    catch (e) { if (!e.login && e.message !== 'unknown user') throw e; if (!await signIn()) throw new Error('sign-in cancelled'); return await send(); }
   }
+  function toast(msg, color) {
+    const t = document.createElement('div');
+    t.setAttribute('role', 'status'); t.textContent = msg;
+    t.style.cssText = `position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:99999;padding:12px 22px;border-radius:10px;color:#fff;font-weight:700;background:${color}`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+  }
+  const done = status => toast(`Successfully ${status.toUpperCase()}!`, status === 'Approved' ? '#15803d' : '#b91c1c');
+  const setField = (x, name, v) => { if (!v) return; const f = x.fields.find(f => f[0] === name); if (f) f[1] = v; else x.fields.push([name, v]); };
   function signInButton(after) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = '🔑 Sign in to approve disputes';
@@ -11041,32 +11050,43 @@ html.xmas-off .xmas-deco *{animation:none!important}
     return b;
   }
   function draw() {
-    $('dpDates').hidden = mis;      // misroutes have no shift date
-    const monthOf = x => ymd(field(x, /shift date/i)).slice(0, 7);
+    $('dpDates').hidden = false;    // misroutes go by the date submitted
+    const monthOf = x => ymd(mis ? x.stamp : field(x, /shift date/i)).slice(0, 7);
     const label = m => new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const all = [...new Set(items.filter(x => x.gid !== '1993477318').map(monthOf).filter(m => /^\d{4}-\d\d$/.test(m)))].sort().reverse();
+    const all = [...new Set(items.filter(x => (x.gid === '1993477318') === mis).map(monthOf).filter(m => /^\d{4}-\d\d$/.test(m)))].sort().reverse();
     $('dpMonths').innerHTML = all.map(m => `<label style="display:block;white-space:nowrap"><input type="checkbox" value="${m}" ${months.has(m) ? 'checked' : ''}> ${label(m)}</label>`).join('') + '<p><button type="button" id="dpClear">All months</button></p>';
     $('dpMonthSum').textContent = (months.size === 0 ? 'All months' : months.size === 1 ? label([...months][0]) : months.size + ' months') + ' ▾';
-    const inRange = x => mis || !months.size || months.has(monthOf(x));
-    const list = items.filter(x => (x.gid === '1993477318') === mis && inRange(x) && ($('dpShow').value === 'all' || $('dpShow').value === (!x.status ? 'pending' : /^approved$/i.test(x.status) ? 'approved' : /^(denied|rejected|declined)$/i.test(x.status) ? 'denied' : '')));
+    const inRange = x => !months.size || months.has(monthOf(x));
+    const supOf = x => field(x, /supervisor/i).trim();
+    const chosen = $('dpSup').value;
+    const sups = [...new Set([chosen, ...items.filter(x => (x.gid === '1993477318') === mis).map(supOf)].filter(Boolean))].sort();
+    $('dpSup').innerHTML = '<option value="">All supervisors</option>' + sups.map(n => `<option>${esc(n)}</option>`).join('');
+    $('dpSup').value = chosen;
+    const list = items.filter(x => (!chosen || supOf(x) === chosen) && (x.gid === '1993477318') === mis && inRange(x) && (kept.has(x) || $('dpShow').value === 'all' || $('dpShow').value === (!x.status ? 'pending' : /^approved$/i.test(x.status) ? 'approved' : /^(denied|rejected|declined)$/i.test(x.status) ? 'denied' : '')));
     if (!list.length) return say('No disputes to show.');
     const keys = [...new Set(list.flatMap(x => x.fields.map(f => f[0])))];
-    const cols = ['Type', 'Status', ...keys];
-    const val = (x, c) => c === 'Type' ? x.type : c === 'Status' ? (x.status || 'Pending') : (x.fields.find(f => f[0] === c) || ['', ''])[1];
+    const col = re => keys.find(k => re.test(k.replace(/\s+/g, ' ').trim())) || '';
+    const wanted = mis ? [/^(?!.*submitted).*agent/i, /incident/i, /reason/i] : [/^(?!.*submitted).*agent/i, /shift date/i, /log-?in time/i, /log-?out time/i, /reason/i];
+    const [agentCol, ...rest] = wanted.map(col).filter(Boolean);
+    const cols = [agentCol, 'Date Submitted', ...rest, 'Action', 'Status', 'Decided By', 'Decided At'];
+    const val = (x, c) => c === 'Date Submitted' ? x.stamp : c === 'Type' ? x.type : c === 'Status' ? (x.status || 'Pending') : (x.fields.find(f => f[0] === c) || ['', ''])[1];
     const num = v => /^\d{1,2}:\d\d/.test(v) ? Date.parse('1/1/2000 ' + v) : /^\d{1,2}\/\d{1,2}\/\d{4}/.test(v) ? Date.parse(v) : NaN;
     if (sortBy) list.sort((p, q) => {
       const u = val(p, sortBy), v = val(q, sortBy), d = num(u) - num(v);
       return sortDir * (Number.isNaN(d) ? u.localeCompare(v, undefined, { numeric: true }) : d);
     });
     const cell = 'padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)';
-    box().innerHTML = `<div class="panel" style="overflow:auto;max-height:75vh"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="${cell}">Action</th>`
-      + cols.map(c => `<th data-sort="${esc(c)}" style="${cell};cursor:pointer;white-space:nowrap">${esc(c.replace(/[\s:]+$/, ''))}${c === sortBy ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')
+    box().innerHTML = `<div class="panel" style="overflow:auto;max-height:75vh"><table style="width:100%;border-collapse:collapse"><thead><tr>`
+      + cols.map(c => c === 'Action' ? `<th style="${cell}">Action</th>` : `<th data-sort="${esc(c)}" style="${cell};cursor:pointer;white-space:nowrap">${esc(/incident/i.test(c) ? 'Incident Number' : c.replace(/[\s:]+$/, ''))}${c === sortBy ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')
       + '</tr></thead><tbody>' + list.map(x => {
         const ok = /^approved$/i.test(x.status), no = /^(denied|rejected|declined)$/i.test(x.status);
         const tint = ok ? ';background:rgba(34,197,94,.16)' : no ? ';background:rgba(239,68,68,.14)' : '';
         const btn = (s, icon, title, done) => `<button type="button" data-i="${items.indexOf(x)}" data-s="${s}" ${done ? `disabled title="Already ${s.toLowerCase()}" style="filter:grayscale(1);opacity:.35;cursor:default"` : `title="${title}"`}>${icon}</button>`;
-        return `<tr><td style="${cell}${tint};white-space:nowrap">${btn('Approved', '✅', 'Approve', ok)} ${btn('Denied', '❌', 'Deny', no)}</td>`
-          + cols.map(c => `<td style="${cell}${tint}${/reason/i.test(c) ? ';min-width:220px;white-space:pre-wrap' : ''}">${esc(val(x, c))}</td>`).join('') + '</tr>';
+        return '<tr style="cursor:pointer">' + cols.map(c => c === 'Action'
+          ? `<td style="${cell}${tint};white-space:nowrap">${btn('Approved', '✅', 'Approve', ok)} ${btn('Denied', '❌', 'Deny', no)}</td>`
+          : /reason/i.test(c)
+          ? `<td class="dp-reason" style="${cell}${tint};cursor:pointer;width:100%;max-width:0;min-width:220px"><div class="dp-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(val(x, c))}</div><div class="dp-more" hidden style="margin-top:8px;opacity:.75">${x.fields.filter(([k]) => /submitted/i.test(k)).map(([k, v]) => esc(k.replace(/[\s:]+$/, '') + ': ' + v)).join('<br>')}</div></td>`
+          : `<td style="${cell}${tint};white-space:nowrap">${esc(val(x, c))}</td>`).join('') + '</tr>';
       }).join('') + '</tbody></table></div>';
   }
   async function load() {
@@ -11082,8 +11102,15 @@ html.xmas-off .xmas-deco *{animation:none!important}
     const x = items[b.dataset.i], status = b.dataset.s;
     if (!confirm((x.status ? 'Change ' + x.status + ' to ' + status : status === 'Approved' ? 'Approve' : 'Deny') + ' for this dispute?')) return;
     b.disabled = true;
-    try { await decide(x, status); x.status = status; draw(); }
-    catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
+    try { b.textContent = '⏳';
+      const r = await decide(x, status);
+      x.status = status; setField(x, 'Decided By', r && r.by); setField(x, 'Decided At', r && r.at);
+      kept.add(x);      // stays on screen until the filter changes or Refresh
+      const wrap = box().firstElementChild, top = wrap ? wrap.scrollTop : 0;
+      draw();
+      if (box().firstElementChild) box().firstElementChild.scrollTop = top;
+      done(status); }
+    catch (err) { alert('Not saved: ' + err.message); b.disabled = false; b.textContent = status === 'Approved' ? '✅' : '❌'; }
   });
   /* Monthly view: Approve / Deny on days with a pending attendance dispute */
   let cache = [], cachedAt = 0, calBtn = null;
@@ -11116,20 +11143,32 @@ html.xmas-off .xmas-deco *{animation:none!important}
     const x = cache[b.dataset.i], status = b.dataset.s;
     if (!confirm((status === 'Approved' ? 'Approve' : 'Deny') + ' this dispute?\n\n' + b.parentNode.title)) return;
     b.disabled = true;
-    try { await decide(x, status); x.status = status; decorate(); }
-    catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
+    try { b.textContent = '⏳'; await decide(x, status); x.status = status; decorate(); done(status); }
+    catch (err) { alert('Not saved: ' + err.message); decorate(); }
   }, true);
   box().addEventListener('click', e => {
     const th = e.target.closest('th[data-sort]');
     if (!th) return;
     sortDir = sortBy === th.dataset.sort ? -sortDir : 1; sortBy = th.dataset.sort; draw();
   });
-  $('dpShow').onchange = draw;
+  /* one line per dispute: click a row to open it; clicking it again or another row closes it */
+  box().addEventListener('click', e => {
+    const row = e.target.closest('tbody tr');
+    if (!row || e.target.closest('button') || String(getSelection())) return;      // don't collapse while selecting text to copy
+    box().querySelectorAll('.dp-reason').forEach(td => {
+      const mine = row.contains(td), text = td.querySelector('.dp-text');
+      const open = mine && text.style.whiteSpace === 'nowrap';
+      text.style.whiteSpace = open ? 'pre-wrap' : 'nowrap';
+      td.querySelector('.dp-more').hidden = !open;
+    });
+  });
+  $('dpShow').onchange = $('dpSup').onchange = () => { kept.clear(); draw(); };
   $('dpMonths').addEventListener('change', e => { e.target.checked ? months.add(e.target.value) : months.delete(e.target.value); draw(); });
   $('dpMonths').addEventListener('click', e => { if (e.target.id === 'dpClear') { e.stopPropagation(); months.clear(); draw(); } });
   document.addEventListener('click', e => { if ($('dpDates').open && !$('dpDates').contains(e.target)) $('dpDates').open = false; });
   $('dpRefresh').onclick = load;
   const showDisputes = m => () => {
+    if (mis !== m) { months.clear(); kept.clear(); }
     mis = m;
     const panel = $(m ? 'misDisputesTab' : 'disputesTab'), other = $(m ? 'disputesTab' : 'misDisputesTab');
     while (other.firstChild) panel.appendChild(other.firstChild);
