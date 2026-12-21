@@ -11007,6 +11007,38 @@ html.xmas-off .xmas-deco *{animation:none!important}
   let items = [], mis = false;
   const box = () => $('dpList');
   const say = t => { box().textContent = t; };
+  /* sign in from here (same login as the Chat page) */
+  function signIn() {
+    return new Promise(done => {
+      const d = document.createElement('dialog');
+      d.innerHTML = `<h3>Supervisor sign in</h3><p><input id="dpUser" autocomplete="username" placeholder="Disney Hub ID" value="${esc(chatUserId())}"></p>
+        <p><input id="dpPw" type="password" autocomplete="current-password" placeholder="Chat password"></p><p id="dpMsg"></p>
+        <p><button type="button" id="dpGo">Sign in</button> <button type="button" id="dpNo">Cancel</button></p>`;
+      document.body.appendChild(d);
+      const end = ok => { d.close(); d.remove(); done(ok); };
+      const go = async () => {
+        try {
+          const j = await chatApi({ action: 'login', u: $('dpUser').value.trim(), p: $('dpPw').value }, true);
+          localStorage.setItem(CHAT_USER_KEY, j.u); localStorage.setItem(CHAT_TOKEN_KEY, j.token || ''); chat.me = null; end(true);
+        } catch (e) { $('dpMsg').textContent = e.setup ? 'Create your chat password on the Chat page first.' : e.message; }
+      };
+      d.addEventListener('cancel', e => { e.preventDefault(); end(false); });
+      d.showModal();
+      $('dpGo').onclick = go; $('dpNo').onclick = () => end(false);
+      $('dpPw').onkeydown = e => { if (e.key === 'Enter') go(); };
+    });
+  }
+  async function decide(x, status) {
+    const send = () => chatApi({ action: 'decide', u: chatUserId(), gid: x.gid, row: x.row, stamp: x.stamp, status }, true);
+    try { if (!chatUserId()) throw Object.assign(new Error('not signed in'), { login: true }); await send(); }
+    catch (e) { if (!e.login && e.message !== 'unknown user') throw e; if (!await signIn()) throw new Error('sign-in cancelled'); await send(); }
+  }
+  function signInButton(after) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = '🔑 Sign in to approve disputes';
+    b.onclick = async () => { if (await signIn()) { b.remove(); after(); } };
+    return b;
+  }
   function draw() {
     const list = items.filter(x => (x.gid === '1993477318') === mis && ($('dpShow').value === 'all' || !x.status));
     if (!list.length) return say('No disputes to show.');
@@ -11015,10 +11047,11 @@ html.xmas-off .xmas-deco *{animation:none!important}
       <p><button type="button" data-i="${items.indexOf(x)}" data-s="Approved">✅ Approve</button> <button type="button" data-i="${items.indexOf(x)}" data-s="Denied">❌ Deny</button></p></div>`).join('');
   }
   async function load() {
-    if (!chatUserId()) return say('Sign in on the Chat page first, then come back here.');
+    const ask = () => { box().textContent = ''; box().appendChild(signInButton(load)); };
+    if (!chatUserId()) return ask();
     say('Loading…');
     try { items = (await chatApi({ action: 'disputes', u: chatUserId() })).items; draw(); }
-    catch (e) { say(e.login ? 'Sign in on the Chat page first, then come back here.' : 'Couldn’t load disputes: ' + e.message); }
+    catch (e) { if (e.login || e.message === 'unknown user') ask(); else say('Couldn’t load disputes: ' + e.message); }
   }
   box().addEventListener('click', async e => {
     const b = e.target.closest('button[data-s]');
@@ -11026,20 +11059,23 @@ html.xmas-off .xmas-deco *{animation:none!important}
     const x = items[b.dataset.i], status = b.dataset.s;
     if (!confirm((status === 'Approved' ? 'Approve' : 'Deny') + ' this dispute?')) return;
     b.disabled = true;
-    try { await chatApi({ action: 'decide', u: chatUserId(), gid: x.gid, row: x.row, stamp: x.stamp, status }, true); x.status = status; draw(); }
+    try { await decide(x, status); x.status = status; draw(); }
     catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
   });
   /* Monthly view: Approve / Deny on days with a pending attendance dispute */
-  let cache = [], cachedAt = 0;
+  let cache = [], cachedAt = 0, calBtn = null;
   const cal = $('rosterCal');
   const ymd = v => { const m = String(v).match(/(\d+)\/(\d+)\/(\d{4})/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : v; };
   const field = (x, re) => (x.fields.find(([k]) => re.test(k) && !/submitted/i.test(k)) || ['', ''])[1];
   async function decorate() {
-    if (!chatUserId() || !cal.querySelector('.cal-day[data-d]')) return;
+    if (!cal.querySelector('.cal-day[data-d]')) return;
+    const need = () => { if (!calBtn) { calBtn = signInButton(() => { calBtn = null; cachedAt = 0; decorate(); }); cal.before(calBtn); } };
+    if (!chatUserId()) return need();
     if (Date.now() - cachedAt > 60000) {
       cachedAt = Date.now();
-      try { cache = (await chatApi({ action: 'disputes', u: chatUserId() })).items; } catch (e) { cachedAt = 0; return; }
+      try { cache = (await chatApi({ action: 'disputes', u: chatUserId() })).items; } catch (e) { cachedAt = 0; if (e.login || e.message === 'unknown user') need(); return; }
     }
+    if (calBtn) { calBtn.remove(); calBtn = null; }
     cal.querySelectorAll('.dp-day').forEach(n => n.remove());
     cache.forEach((x, i) => {
       if (x.status || x.gid === '1993477318') return;
@@ -11057,7 +11093,7 @@ html.xmas-off .xmas-deco *{animation:none!important}
     const x = cache[b.dataset.i], status = b.dataset.s;
     if (!confirm((status === 'Approved' ? 'Approve' : 'Deny') + ' this dispute?\n\n' + b.parentNode.title)) return;
     b.disabled = true;
-    try { await chatApi({ action: 'decide', u: chatUserId(), gid: x.gid, row: x.row, stamp: x.stamp, status }, true); x.status = status; decorate(); }
+    try { await decide(x, status); x.status = status; decorate(); }
     catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
   }, true);
   $('dpShow').onchange = draw;
