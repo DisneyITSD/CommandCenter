@@ -2376,7 +2376,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 </section>
 
 <section class="tab-panel" id="disputesTab" hidden>
-  <p><select id="dpShow"><option value="pending">Pending</option><option value="approved">Approved</option><option value="denied">Denied</option><option value="all">All</option></select> <button type="button" id="dpRefresh">Refresh</button></p>
+  <p><select id="dpShow"><option value="pending">Pending</option><option value="approved">Approved</option><option value="denied">Denied</option><option value="all">All</option></select> <span id="dpDates">Month <input type="month" id="dpMonth" aria-label="Shift month"> or shift date <input type="date" id="dpFrom" aria-label="Shift date from"> to <input type="date" id="dpTo" aria-label="Shift date to"> <button type="button" id="dpClear">Clear</button></span> <button type="button" id="dpRefresh">Refresh</button></p>
   <div id="dpList"></div>
 </section>
 
@@ -11040,7 +11040,10 @@ html.xmas-off .xmas-deco *{animation:none!important}
     return b;
   }
   function draw() {
-    const list = items.filter(x => (x.gid === '1993477318') === mis && ($('dpShow').value === 'all' || $('dpShow').value === (!x.status ? 'pending' : /^approved$/i.test(x.status) ? 'approved' : /^(denied|rejected|declined)$/i.test(x.status) ? 'denied' : '')));
+    $('dpDates').hidden = mis;      // misroutes have no shift date
+    const from = $('dpFrom').value, to = $('dpTo').value;
+    const inRange = x => { const month = $('dpMonth').value; if (mis || (!month && !from && !to)) return true; const d = ymd(field(x, /shift date/i)); if (month) return d.startsWith(month); return (!from || d >= from) && (!to || d <= to); };
+    const list = items.filter(x => (x.gid === '1993477318') === mis && inRange(x) && ($('dpShow').value === 'all' || $('dpShow').value === (!x.status ? 'pending' : /^approved$/i.test(x.status) ? 'approved' : /^(denied|rejected|declined)$/i.test(x.status) ? 'denied' : '')));
     if (!list.length) return say('No disputes to show.');
     const keys = [...new Set(list.flatMap(x => x.fields.map(f => f[0])))];
     const cols = ['Type', 'Status', ...keys];
@@ -11117,6 +11120,9 @@ html.xmas-off .xmas-deco *{animation:none!important}
     sortDir = sortBy === th.dataset.sort ? -sortDir : 1; sortBy = th.dataset.sort; draw();
   });
   $('dpShow').onchange = draw;
+  $('dpMonth').onchange = () => { $('dpFrom').value = $('dpTo').value = ''; draw(); };
+  $('dpFrom').onchange = $('dpTo').onchange = () => { $('dpMonth').value = ''; draw(); };
+  $('dpClear').onclick = () => { $('dpMonth').value = ''; $('dpFrom').value = $('dpTo').value = ''; draw(); };
   $('dpRefresh').onclick = load;
   const open = m => () => {
     mis = m;
