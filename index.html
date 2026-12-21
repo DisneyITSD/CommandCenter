@@ -3841,7 +3841,7 @@ function chatShowLogin(msg) {
 function chatShowSetup(u, needCode, msg) {
   $('chatRoot').innerHTML = '<div class="chat-login"><h3 style="margin:0 0 6px">Create your chat password</h3><div style="color:var(--muted,#6b7280);font-size:14px">Choose a password (at least 6 characters) that only you know. You’ll use it to open the chat on any device. Don’t share it.</div>'
     + '<input id="chatSetId" value="' + chatEsc(u) + '" readonly>'
-    + (needCode ? '<input id="chatSetCode" autocomplete="off" placeholder="Enrollment code (from your supervisor)">' : '')
+    + (needCode ? '<input id="chatSetCode" autocomplete="off" placeholder="Enrollment code (from your admin)">' : '')
     + '<input id="chatSetPw" type="password" autocomplete="new-password" placeholder="New password">'
     + '<input id="chatSetPw2" type="password" autocomplete="new-password" placeholder="Confirm password">'
     + '<button type="button" id="chatSetBtn">Create password</button><div class="chat-note" id="chatSetMsg">' + chatEsc(msg || '') + '</div>'
