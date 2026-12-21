@@ -11004,7 +11004,7 @@ html.xmas-off .xmas-deco *{animation:none!important}
 <script>
 /* Dispute approvals: uses the chat sign-in; the server allows supervisors only */
 (() => {
-  let items = [], mis = false;
+  let items = [], mis = false, sortBy = '', sortDir = 1;
   const box = () => $('dpList');
   const say = t => { box().textContent = t; };
   /* sign in from here (same login as the Chat page) */
@@ -11042,9 +11042,19 @@ html.xmas-off .xmas-deco *{animation:none!important}
   function draw() {
     const list = items.filter(x => (x.gid === '1993477318') === mis && ($('dpShow').value === 'all' || !x.status));
     if (!list.length) return say('No disputes to show.');
-    box().innerHTML = list.map(x => `<div class="panel" style="margin-bottom:10px"><b>${esc(x.type)}</b> · ${esc(x.status || 'Pending')}
-      ${x.fields.map(([k, v]) => `<div><small>${esc(k)}:</small> ${esc(v)}</div>`).join('')}
-      <p><button type="button" data-i="${items.indexOf(x)}" data-s="Approved">✅ Approve</button> <button type="button" data-i="${items.indexOf(x)}" data-s="Denied">❌ Deny</button></p></div>`).join('');
+    const keys = [...new Set(list.flatMap(x => x.fields.map(f => f[0])))];
+    const cols = ['Type', 'Status', ...keys];
+    const val = (x, c) => c === 'Type' ? x.type : c === 'Status' ? (x.status || 'Pending') : (x.fields.find(f => f[0] === c) || ['', ''])[1];
+    const num = v => /^\d{1,2}:\d\d/.test(v) ? Date.parse('1/1/2000 ' + v) : /^\d{1,2}\/\d{1,2}\/\d{4}/.test(v) ? Date.parse(v) : NaN;
+    if (sortBy) list.sort((p, q) => {
+      const u = val(p, sortBy), v = val(q, sortBy), d = num(u) - num(v);
+      return sortDir * (Number.isNaN(d) ? u.localeCompare(v, undefined, { numeric: true }) : d);
+    });
+    const cell = 'padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)';
+    box().innerHTML = `<div class="panel" style="overflow:auto;max-height:75vh"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="${cell}">Action</th>`
+      + cols.map(c => `<th data-sort="${esc(c)}" style="${cell};cursor:pointer;white-space:nowrap">${esc(c.replace(/[\s:]+$/, ''))}${c === sortBy ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')
+      + '</tr></thead><tbody>' + list.map(x => `<tr><td style="${cell};white-space:nowrap"><button type="button" title="Approve" data-i="${items.indexOf(x)}" data-s="Approved">✅</button> <button type="button" title="Deny" data-i="${items.indexOf(x)}" data-s="Denied">❌</button></td>`
+      + cols.map(c => `<td style="${cell}${/reason/i.test(c) ? ';min-width:220px;white-space:pre-wrap' : ''}">${esc(val(x, c))}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
   }
   async function load() {
     const ask = () => { box().textContent = ''; box().appendChild(signInButton(load)); };
@@ -11096,6 +11106,11 @@ html.xmas-off .xmas-deco *{animation:none!important}
     try { await decide(x, status); x.status = status; decorate(); }
     catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
   }, true);
+  box().addEventListener('click', e => {
+    const th = e.target.closest('th[data-sort]');
+    if (!th) return;
+    sortDir = sortBy === th.dataset.sort ? -sortDir : 1; sortBy = th.dataset.sort; draw();
+  });
   $('dpShow').onchange = draw;
   $('dpRefresh').onclick = load;
   const open = m => () => {
