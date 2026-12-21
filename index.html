@@ -1498,6 +1498,13 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
         <a class="tab-btn" href="#leaveTrendTab" data-tab="leaveTrendTab" data-title="Attendance Trend"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9.5 14.5l5 5M14.5 14.5l-5 5"/></svg><span>Attendance trend</span></a>
       </div></div>
     </div>
+    <div class="nav-group" data-group="Disputes">
+      <button type="button" class="nav-label" aria-expanded="false"><span>Disputes</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="nav-items"><div>
+        <a class="tab-btn" href="#disputesTab" data-tab="disputesTab" data-title="Attendance disputes"><span>Attendance</span></a>
+        <a class="tab-btn" href="#misDisputesTab" data-tab="misDisputesTab" data-title="Misroute disputes"><span>Misroutes</span></a>
+      </div></div>
+    </div>
     <div class="nav-group" data-group="Performance">
       <button type="button" class="nav-label" aria-expanded="false"><span>Performance</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="nav-items"><div>
@@ -1527,7 +1534,6 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
       <div class="sm-label" role="presentation">Leave</div>
       <a class="tab-btn" href="#ptoFormTab" data-tab="ptoFormTab" data-title="PTO form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>PTO</span></a>
       <div class="sm-label" role="presentation">Disputes</div>
-      <a class="tab-btn" href="#disputesTab" data-tab="disputesTab" data-title="Dispute approvals" role="menuitem">✅ Dispute approvals</a>
       <a class="tab-btn" href="#disputeFormTab" data-tab="disputeFormTab" data-title="Log-in / Log-out dispute form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Log-in / log-out dispute</span></a>
       <div class="sm-label" role="presentation">Dashboard</div>
       <a class="tab-btn" href="#announcementFormTab" data-tab="announcementFormTab" data-title="Announcement form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Announcement</span></a>
@@ -2373,6 +2379,8 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   <p><select id="dpShow"><option value="pending">Pending</option><option value="all">All</option></select> <button type="button" id="dpRefresh">Refresh</button></p>
   <div id="dpList"></div>
 </section>
+
+<section class="tab-panel" id="misDisputesTab" hidden></section>
 
 <section class="tab-panel" id="disputeFormTab" hidden>
   <div class="view-hint">🛠️ Dispute a late log-in or early log-out (e.g. computer / system issues).<br>Fill in <b>Submitted by</b> with the name of the person submitting, so the approver knows who raised it.<br>Once <b>Approved</b> (may take up to 24 hours to update), the disputed time replaces the actual time in Performance › Attendance tracker, Schedule &amp; coverage › Monthly view and the Summary.</div>
@@ -10996,11 +11004,11 @@ html.xmas-off .xmas-deco *{animation:none!important}
 <script>
 /* Dispute approvals: uses the chat sign-in; the server allows supervisors only */
 (() => {
-  let items = [];
+  let items = [], mis = false;
   const box = () => $('dpList');
   const say = t => { box().textContent = t; };
   function draw() {
-    const list = items.filter(x => $('dpShow').value === 'all' || !x.status);
+    const list = items.filter(x => (x.gid === '1993477318') === mis && ($('dpShow').value === 'all' || !x.status));
     if (!list.length) return say('No disputes to show.');
     box().innerHTML = list.map(x => `<div class="panel" style="margin-bottom:10px"><b>${esc(x.type)}</b> · ${esc(x.status || 'Pending')}
       ${x.fields.map(([k, v]) => `<div><small>${esc(k)}:</small> ${esc(v)}</div>`).join('')}
@@ -11023,8 +11031,15 @@ html.xmas-off .xmas-deco *{animation:none!important}
   });
   $('dpShow').onchange = draw;
   $('dpRefresh').onclick = load;
-  TAB_RENDERERS.disputesTab = load;
-  if (location.hash === '#disputesTab') showTab('disputesTab');
+  const open = m => () => {
+    mis = m;
+    const panel = $(m ? 'misDisputesTab' : 'disputesTab'), other = $(m ? 'disputesTab' : 'misDisputesTab');
+    while (other.firstChild) panel.appendChild(other.firstChild);
+    load();
+  };
+  TAB_RENDERERS.disputesTab = open(false);
+  TAB_RENDERERS.misDisputesTab = open(true);
+  if (/^#(misD|d)isputesTab$/.test(location.hash)) showTab(location.hash.slice(1));
 })();
 </script>
 </body>
