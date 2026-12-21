@@ -1527,6 +1527,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
       <div class="sm-label" role="presentation">Leave</div>
       <a class="tab-btn" href="#ptoFormTab" data-tab="ptoFormTab" data-title="PTO form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>PTO</span></a>
       <div class="sm-label" role="presentation">Disputes</div>
+      <a class="tab-btn" href="#disputesTab" data-tab="disputesTab" data-title="Dispute approvals" role="menuitem">✅ Dispute approvals</a>
       <a class="tab-btn" href="#disputeFormTab" data-tab="disputeFormTab" data-title="Log-in / Log-out dispute form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Log-in / log-out dispute</span></a>
       <div class="sm-label" role="presentation">Dashboard</div>
       <a class="tab-btn" href="#announcementFormTab" data-tab="announcementFormTab" data-title="Announcement form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Announcement</span></a>
@@ -2366,6 +2367,11 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   <div class="panel">
     <iframe src="https://docs.google.com/forms/d/e/1FAIpQLSfuk7R2oLp9f3dazMwiQkHEX2n4eF09Zrei2W2O1dP8-xlCKQ/viewform?embedded=true" width="100%" height="1200"></iframe>
   </div>
+</section>
+
+<section class="tab-panel" id="disputesTab" hidden>
+  <p><select id="dpShow"><option value="pending">Pending</option><option value="all">All</option></select> <button type="button" id="dpRefresh">Refresh</button></p>
+  <div id="dpList"></div>
 </section>
 
 <section class="tab-panel" id="disputeFormTab" hidden>
@@ -3954,6 +3960,7 @@ function chatDrawHead() {
   } else { t = '💬 Chat with your supervisors'; sub = 'Signed in as ' + chatEsc(chat.me.name); }
   if (chatToken()) sub += ' · <a onclick="chatShowChange()">Change password</a>';
   sub += !chat.me.own ? ' · <a onclick="chatSignOut()">Not you?</a>' : (chatToken() ? ' · <a onclick="chatSignOut()">Lock chat</a>' : '');
+  if (chat.me.sup && chat.thread) sub += ' · <a onclick="chatClear()">Clear chat</a>';
   el.innerHTML = t + '<small class="chat-who">' + sub + '</small>';
 }
 /* Supervisors see only the agents who are under them in the roster. An admin or manager who is not a roster supervisor sees everyone. */
@@ -3963,6 +3970,15 @@ function chatMine(list) {
   const key = normName(nm);
   if (!estData.some(a => normName(a.Supervisor) === key)) return list;
   return list.filter(t => { const a = findAgent(t.name); return a ? normName(a.Supervisor) === key : !!t.last; });
+}
+async function chatClear() {
+  if (!chat.me || !chat.me.sup || !chat.thread) return;
+  const th = chat.threads.find(x => x.u === chat.thread), nm = th ? th.name : chat.thread;
+  if (!confirm('Clear the whole conversation with ' + nm + '?\n\nThis permanently deletes it for both of you, including in the Google Sheet. It can’t be undone.')) return;
+  try {
+    await chatApi({ action: 'clear', u: chat.me.u, thread: chat.thread }, true);
+    chat.msgs = []; chat.after = 0; chatDrawMsgs(true); chatRefresh(true);
+  } catch (e) { chatNote('Couldn’t clear the chat (' + e.message + ').'); }
 }
 function chatDrawThreads() {
   const box = $('chatThreads'); if (!box) return;
@@ -4009,6 +4025,7 @@ async function chatRefresh(first) {
     if (thread && thread === chat.thread) {
       const j = await chatApi({ action: 'messages', u: chat.me.u, thread, after: chat.after });
       if (thread === chat.thread) {
+        if (typeof j.total === 'number' && j.total < chat.msgs.length) { chat.msgs = []; chat.after = 0; chatDrawMsgs(true); setTimeout(() => chatRefresh(true), 300); return; }     // the conversation was cleared
         const fresh = j.messages.filter(m => !chat.msgs.some(x => x.id === m.id));
         chatMerge(j.messages);
         if (first || fresh.length) chatDrawMsgs(first);
@@ -10974,6 +10991,40 @@ html.xmas-off .xmas-deco *{animation:none!important}
     win.classList.toggle('wide', !!(chat.me && chat.me.sup));
   }, 1000);
   setInterval(function () { if (window.chatFloatOn && !document.hidden && chat.me) chatRefresh(); }, 8000);
+})();
+</script>
+<script>
+/* Dispute approvals: uses the chat sign-in; the server allows supervisors only */
+(() => {
+  let items = [];
+  const box = () => $('dpList');
+  const say = t => { box().textContent = t; };
+  function draw() {
+    const list = items.filter(x => $('dpShow').value === 'all' || !x.status);
+    if (!list.length) return say('No disputes to show.');
+    box().innerHTML = list.map(x => `<div class="panel" style="margin-bottom:10px"><b>${esc(x.type)}</b> · ${esc(x.status || 'Pending')}
+      ${x.fields.map(([k, v]) => `<div><small>${esc(k)}:</small> ${esc(v)}</div>`).join('')}
+      <p><button type="button" data-i="${items.indexOf(x)}" data-s="Approved">✅ Approve</button> <button type="button" data-i="${items.indexOf(x)}" data-s="Denied">❌ Deny</button></p></div>`).join('');
+  }
+  async function load() {
+    if (!chatUserId()) return say('Sign in on the Chat page first, then come back here.');
+    say('Loading…');
+    try { items = (await chatApi({ action: 'disputes', u: chatUserId() })).items; draw(); }
+    catch (e) { say(e.login ? 'Sign in on the Chat page first, then come back here.' : 'Couldn’t load disputes: ' + e.message); }
+  }
+  box().addEventListener('click', async e => {
+    const b = e.target.closest('button[data-s]');
+    if (!b) return;
+    const x = items[b.dataset.i], status = b.dataset.s;
+    if (!confirm((status === 'Approved' ? 'Approve' : 'Deny') + ' this dispute?')) return;
+    b.disabled = true;
+    try { await chatApi({ action: 'decide', u: chatUserId(), gid: x.gid, row: x.row, stamp: x.stamp, status }, true); x.status = status; draw(); }
+    catch (err) { alert('Not saved: ' + err.message); b.disabled = false; }
+  });
+  $('dpShow').onchange = draw;
+  $('dpRefresh').onclick = load;
+  TAB_RENDERERS.disputesTab = load;
+  if (location.hash === '#disputesTab') showTab('disputesTab');
 })();
 </script>
 </body>
