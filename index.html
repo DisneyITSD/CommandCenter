@@ -11128,8 +11128,15 @@ html.xmas-off .xmas-deco *{animation:none!important}
   $('dpMonths').addEventListener('change', e => { e.target.checked ? months.add(e.target.value) : months.delete(e.target.value); draw(); });
   $('dpMonths').addEventListener('click', e => { if (e.target.id === 'dpClear') { e.stopPropagation(); months.clear(); draw(); } });
   document.addEventListener('click', e => { if ($('dpDates').open && !$('dpDates').contains(e.target)) $('dpDates').open = false; });
-  TAB_RENDERERS.disputesTab = open(false);
-  TAB_RENDERERS.misDisputesTab = open(true);
+  $('dpRefresh').onclick = load;
+  const showDisputes = m => () => {
+    mis = m;
+    const panel = $(m ? 'misDisputesTab' : 'disputesTab'), other = $(m ? 'disputesTab' : 'misDisputesTab');
+    while (other.firstChild) panel.appendChild(other.firstChild);
+    load();
+  };
+  TAB_RENDERERS.disputesTab = showDisputes(false);
+  TAB_RENDERERS.misDisputesTab = showDisputes(true);
   if (/^#(misD|d)isputesTab$/.test(location.hash)) showTab(location.hash.slice(1));
 })();
 </script>
