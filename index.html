@@ -9932,7 +9932,7 @@ function closeSubmit(){
   document.querySelectorAll('.side .nav-group').forEach(g =>
     g.querySelector('.nav-label').addEventListener('click', () => g.classList.contains('open') ? setGroup(g, false) : openOnly(g)));
   /* Landing page: the Dashboard, unless the address already names a page (#qaTab, ...) */
-  if (!location.hash) showTab('lookupTab');
+  if (!location.hash || location.hash === '#chatTab') showTab('lookupTab');
   else {
     const t = document.querySelector('.side [data-tab="' + location.hash.slice(1) + '"]'), g = t && t.closest('.nav-group');
     if (g) openOnly(g);
@@ -10948,6 +10948,7 @@ window.agSumCopy=function(){const d=window.agSumCopyData;if(!d){say('Pick an age
 <script>
 /* Floating chat: the chat panel now opens as a window over any page */
 (function () {
+  if (location.hash === '#chatTab') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }     // the chat is a window now, not a page
   var win = document.getElementById('chatTab'), fab = document.getElementById('chatFab');
   var bar = document.createElement('div'); bar.className = 'chat-float-bar';
   bar.innerHTML = '<span>💬 Chat</span><button type="button" aria-label="Close chat">✕</button>';
@@ -10958,7 +10959,7 @@ window.agSumCopy=function(){const d=window.agSumCopyData;if(!d){say('Pick an age
   bar.querySelector('button').onclick = function () { setOpen(false); };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window.chatFloatOn) setOpen(false); });
   var origShowTab = showTab;
-  showTab = function (id) { if (id === 'chatTab') { setOpen(true); return; } return origShowTab.apply(this, arguments); };
+  showTab = function (id) { if (id === 'chatTab') { setOpen(true); setTimeout(function () { try { history.replaceState(null, '', '#' + (activeTab || '')); } catch (e) {} }, 0); return; } return origShowTab.apply(this, arguments); };
   setInterval(function () {
     fab.hidden = (typeof AUTH !== 'undefined' && !AUTH);
     if (fab.hidden && window.chatFloatOn) { window.chatFloatOn = false; win.classList.remove('open'); }
