@@ -1474,7 +1474,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
       <div class="nav-items"><div>
         <a class="tab-btn" href="#lookupTab" data-tab="lookupTab"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Dashboard</span></a>
         <a class="tab-btn" href="#announcementsTab" data-tab="announcementsTab"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Announcements</span></a>
-        <a class="tab-btn" href="#chatTab" data-tab="chatTab" data-title="Chat"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span><span class="chat-badge" hidden></span></a>
+        <a class="tab-btn" href="#chatTab" data-tab="chatTab" data-title="Notifications"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Notifications</span><span class="chat-badge" hidden></span></a>
         <a class="tab-btn" href="#missingTab" data-tab="missingTab" data-title="Missing Agent Checker"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Missing agents</span></a>
       </div></div>
     </div>
@@ -3827,8 +3827,8 @@ async function chatPollBadge() {
     chatBadge(n);
   } catch (e) { /* stay quiet in the background */ }
 }
-setTimeout(chatPollBadge, 4000);
-setInterval(chatPollBadge, 60000);
+setTimeout(() => chatPollBadge(), 4000);
+setInterval(() => chatPollBadge(), 60000);
 setInterval(() => { if (activeTab === 'chatTab' && !document.hidden && chat.me) chatRefresh(); }, 8000);
 
 function chatShowSetup() {
@@ -3836,7 +3836,7 @@ function chatShowSetup() {
 }
 function chatShowLogin(msg) {
   const fixed = typeof AUTH !== 'undefined' && !!AUTH;            // on the agent page the ID comes from the dashboard sign-in
-  $('chatRoot').innerHTML = '<div class="chat-login"><h3 style="margin:0 0 6px">Sign in to chat</h3><div style="color:var(--muted,#6b7280);font-size:14px">Enter your Disney Hub ID and chat password.<br>First time, or your password was reset? Just enter your ID: you’ll be asked to create a new password.<br>Forgot it? Just reach out to TL Manilyn Abellar to have it reset.</div>'
+  $('chatRoot').innerHTML = '<div class="chat-login"><h3 style="margin:0 0 6px">Sign in to see notifications</h3><div style="color:var(--muted,#6b7280);font-size:14px">Enter your Disney Hub ID and chat password.<br>First time, or your password was reset? Just enter your ID: you’ll be asked to create a new password.<br>Forgot it? Just reach out to TL Manilyn Abellar to have it reset.</div>'
     + '<input id="chatLoginId" autocomplete="username" placeholder="Disney Hub ID" value="' + chatEsc(chatUserId()) + '"' + (fixed ? ' readonly' : '') + '>'
     + '<input id="chatLoginPw" type="password" autocomplete="current-password" placeholder="Chat password">'
     + '<button type="button" id="chatLoginBtn">Continue</button><div class="chat-note" id="chatLoginMsg">' + chatEsc(msg || '') + '</div></div>';
@@ -7742,7 +7742,7 @@ function trackerSummary(info) {
   return c;
 }
 const trackerPct = c => c.pct == null ? '—' : c.pct.toFixed(1) + '%';
-const trackerShort = c => c.shortMin ? fmtHrs(c.shortMin / 60) : '—';      // total short hours as h:mm
+const trackerShort = c => { if (!c.shortMin) return '—'; const t = Math.round(c.shortMin * 60), p = n => String(n).padStart(2, '0'); return `${p(Math.floor(t / 3600))}:${p(Math.floor(t % 3600 / 60))}:${p(t % 60)}`; };      // total lost hours (time logged out during shifts) as HH:MM:SS
 
 /* "120 min missed" or "330 min missed (est. half shift)" */
 /* seconds -> "18 sec", "1 min 18 sec" or "5 min" (exact, not rounded) */
@@ -8311,6 +8311,9 @@ function trackerShiftInfo(info) {
 }
 
 function trackerGridHtml(rows, monthOf, days, today) {
+  /* Days with only lost hours (SH): counted as Present (not in Late / Left early) and not deducted from the %; the cell shows a check in amber */
+  const monthOfAll = monthOf;
+  monthOf = r => monthOfAll(r).map(x => x.kind === 'partial' && x.code === 'SH' ? { ...x, kind: 'present', code: TRACKER_STATUS.present.icon, lostHrsDay: true } : x);
   if (!rows.length) return '<div class="empty" style="--c:#6c757d">No agents found</div>';
 
   if (trackerPctSort) {
@@ -8342,12 +8345,12 @@ function trackerGridHtml(rows, monthOf, days, today) {
       <td class="trk-sum" title="Called off / NCNS">${team.c.absent}</td>
       <td class="trk-sum" title="Leave">${team.c.leave}${halfTxt(team.c)}</td>
       <td class="trk-sum${trackerBand(team.c.pct)}" title="Team hours worked / hours expected">${trackerPct(team.c)}</td>
-      <td class="trk-sum" title="Team total short hours (h:mm)">${trackerShort(team.c)}</td>
+      <td class="trk-sum" title="Team total lost hours (HH:MM:SS)">${trackerShort(team.c)}</td>
       <td colspan="${days.length}"></td></tr>`;
 
   const body = rows.map(r => {
     const info = monthOf(r), c = trackerSummary(info), sh = trackerShiftInfo(info);
-    const cells = info.map(x => `<td class="trk-cell st-${x.kind}" title="${esc(trackerTip(x))}">${esc(x.code)}${x.estimated ? '*' : ''}${x.half ? '½' : ''}</td>`).join('');
+    const cells = info.map(x => `<td class="trk-cell st-${x.lostHrsDay ? 'partial' : x.kind}" title="${esc(trackerTip(x))}">${esc(x.code)}${x.estimated ? '*' : ''}${x.half ? '½' : ''}</td>`).join('');
     return `<tr class="${supClass(r.Supervisor)}" style="${supStyle(r.Supervisor)}">
       <td class="trk-agent">${esc(r.Name)}</td>
       <td class="trk-shift" title="${esc(sh.tip)}">${esc(sh.text)}${sh.varies ? ' 🔁' : ''}</td>
@@ -8357,12 +8360,12 @@ function trackerGridHtml(rows, monthOf, days, today) {
       <td class="trk-sum" title="Called off / NCNS">${c.absent}</td>
       <td class="trk-sum" title="Leave">${c.leave}${halfTxt(c)}</td>
       <td class="trk-sum${trackerBand(c.pct)}" title="Hours worked / hours expected (green 95%+, amber 91-94.9%, red below 91%)">${trackerPct(c)}</td>
-      <td class="trk-sum" title="Total short hours: time logged out during the shift (h:mm)">${trackerShort(c)}</td>
+      <td class="trk-sum" title="Total lost hours: time logged out during the shift (HH:MM:SS)">${trackerShort(c)}</td>
       ${cells}</tr>`;
   }).join('');
 
   return `<div class="panel"><div class="schedule-container"><table class="nosort trk-grid">
-    <thead><tr><th>👤 Agent</th><th title="Usual shift for the month (EST). 🔁 = shift changes during the month">🕒 Shift (EST)</th><th title="Expected days">Exp</th><th title="Present">✔</th><th title="Late / Left early">◐</th><th title="Called off / NCNS">✖</th><th title="Leave">🌴</th><th class="sortable" onclick="toggleTrackerPctSort()" title="Click to sort by attendance % (lowest first, highest first, then by name)">%${sortArrow}</th><th title="Total short hours: time logged out during the shift (h:mm)">⏱ Short</th>${head}</tr></thead>
+    <thead><tr><th>👤 Agent</th><th title="Usual shift for the month (EST). 🔁 = shift changes during the month">🕒 Shift (EST)</th><th title="Expected days">Exp</th><th title="Present">✔</th><th title="Late / Left early">◐</th><th title="Called off / NCNS">✖</th><th title="Leave">🌴</th><th class="sortable" onclick="toggleTrackerPctSort()" title="Click to sort by attendance % (lowest first, highest first, then by name)">%${sortArrow}</th><th title="Total lost hours: time logged out during the shift (HH:MM:SS)">⏱ Lost Hours</th>${head}</tr></thead>
     <tbody>${totalRow}${body}</tbody></table></div></div>`;
 }
 
@@ -10979,14 +10982,14 @@ html.xmas-off .xmas-deco *{animation:none!important}
   apply(get() !== 'off');
 })();
 </script>
-<button type="button" class="chat-fab" id="chatFab" title="Chat" aria-label="Open chat" hidden>💬<span class="chat-badge" hidden></span></button>
+<button type="button" class="chat-fab" id="chatFab" title="Notifications" aria-label="Open notifications" hidden>🔔<span class="chat-badge" hidden></span></button>
 <script>
 /* Floating chat: the chat panel now opens as a window over any page */
 (function () {
   if (location.hash === '#chatTab') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }     // the chat is a window now, not a page
   var win = document.getElementById('chatTab'), fab = document.getElementById('chatFab');
   var bar = document.createElement('div'); bar.className = 'chat-float-bar';
-  bar.innerHTML = '<span>💬 Chat</span><button type="button" aria-label="Close chat">✕</button>';
+  bar.innerHTML = '<span>🔔 Notifications</span><button type="button" aria-label="Close chat">✕</button>';
   win.insertBefore(bar, win.firstChild);
   window.chatFloatOn = false;
   function setOpen(on) { window.chatFloatOn = on; win.classList.toggle('open', on); if (on) chatOpen(); }
@@ -11180,6 +11183,49 @@ html.xmas-off .xmas-deco *{animation:none!important}
   TAB_RENDERERS.misDisputesTab = showDisputes(true);
   if (/^#(misD|d)isputesTab$/.test(location.hash)) showTab(location.hash.slice(1));
 })();
+</script>
+<script>
+/* Chat is off: the floating panel now lists dispute notifications only. */
+const noticeKey = x => [x.gid, x.row, x.stamp, x.status].join('|');
+const noticeSeen = () => { try { return JSON.parse(localStorage.getItem('noticeSeen:' + chatUserId())) || []; } catch (e) { return []; } };
+async function noticeLoad() {
+  const me = await chatApi({ action: 'me', u: chatUserId() });
+  const sup = me.role === 'sup';
+  const all = (await chatApi({ action: 'notices', u: me.u })).items;
+  // supervisors: waiting for a decision; agents: decided
+  return { sup, items: all.filter(x => sup === (!x.status || /pending/i.test(x.status))) };
+}
+function noticeBadge(d) {
+  const seen = noticeSeen();
+  chatBadge(d.sup ? d.items.length : d.items.filter(x => !seen.includes(noticeKey(x))).length);
+}
+chatPollBadge = async function () {
+  if (!CHAT_URL || !chatUserId() || document.hidden) return;
+  try { noticeBadge(await noticeLoad()); } catch (e) { /* quiet in the background */ }
+};
+chatOpen = async function () {
+  if (!CHAT_URL) return chatShowSetup();
+  if (!chatUserId()) return chatShowLogin();
+  const root = $('chatRoot'), hint = document.querySelector('#chatTab .view-hint');
+  root.innerHTML = '<div class="chat-empty">Loading…</div>';
+  try {
+    const d = await noticeLoad();
+    if (hint) hint.textContent = d.sup ? '🔔 Disputes waiting for a decision.' : '🔔 Decisions on your disputes.';
+    root.innerHTML = '<div style="overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px">' + (d.items.map(x => {
+      const agent = (x.fields.find(f => /agent/i.test(f[0])) || ['', ''])[1];
+      return '<div style="border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:10px"><b>' + chatEsc(x.type) + '</b>'
+        + (d.sup ? '<div>' + chatEsc(agent) + '</div>' : '<div>' + chatEsc(x.status) + '</div>')
+        + '<small>Submitted ' + chatEsc(x.stamp) + '</small></div>';
+    }).join('') || '<div class="chat-empty">No notifications.</div>')
+      + (d.sup && $('disputesTab') ? '<button type="button" id="noticeGo">Open disputes</button>' : '') + '</div>';
+    const go = $('noticeGo'); if (go) go.onclick = () => showTab('disputesTab');
+    if (!d.sup) { try { localStorage.setItem('noticeSeen:' + chatUserId(), JSON.stringify(d.items.map(noticeKey))); } catch (e) {} }
+    noticeBadge(d);
+  } catch (e) {
+    if (e.login) return chatShowLogin('Please sign in again.');
+    root.innerHTML = '<div class="chat-empty">Couldn’t load notifications (' + chatEsc(e.message) + ').</div>';
+  }
+};
 </script>
 </body>
 </html>
