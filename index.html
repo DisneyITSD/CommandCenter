@@ -5483,7 +5483,6 @@ function rosterCalendarHtml({ r, cells, est }, today, ph) {
     const time = !p ? 'OFF' : ph ? phRange(c.estDate || c.date, p[0], len) + ' PH' : convertShiftRange(c.shift) + ' EST';
     return `<div data-d="${c.estDate || c.date}" data-a="${esc(r.Name)}" class="cal-day st-${a.kind === 'partial' && dayPctHtml(a).includes('>100.0%</b>') ? 'present has-short' : a.kind}${changed ? ' chg-out' : ''}${c.date === today ? ' is-today' : ''}" title="${esc(ph && c.estDate ? `PH ${fmtDate(parseYMD(c.date))} · EST shift date ${fmtDate(parseYMD(c.estDate))} · ${a.text}` + (a.missed ? ' · ' + missedText(a) : '') + (actualTip(a) ? '\n' + actualTip(a) : '') : trackerTip(a))}">
       <div class="cal-num">${parseYMD(c.date).getDate()}</div>
-      <div class="cal-hols" data-d="${c.date}">${holidayHtml(c.date)}</div>
       ${dayPctBadge(a)}
       <div class="cal-status">${c.shiftChg ? '🔁 ' : ''}${time}</div>
       ${a.kind === 'off' ? '' : `<div class="cal-status cal-short" style="font-size:11px">${d.icon} ${esc(d.text)}</div>`}
@@ -5494,7 +5493,8 @@ function rosterCalendarHtml({ r, cells, est }, today, ph) {
       ${c.shiftChg ? `<div class="cal-note">Was ${isOff(c.base) ? 'OFF' : convertShiftRange(c.base)}</div>` : ''}
       ${c.supChg ? `<div class="cal-note">Supervisor: ${esc(c.sup)}</div>` : ''}
       ${c.note ? `<div class="cal-note">📝 ${esc(c.note)}</div>` : ''}
-      ${canDispute(a) && !(a.autoNcns || (!a.coLogin && (a.inTime || a.outTime))) ? disputeLinkHtml(r.Name, c.estDate || c.date, c.sup || r.Supervisor, '', false, expDisputePf(a)) : ''}${a.gapMin && !shortTimesText(r, c) ? shortDisputeLinkHtml(r.Name, c.estDate || c.date, c.sup || r.Supervisor, '') : ''}</div>`;
+      ${canDispute(a) && !(a.autoNcns || (!a.coLogin && (a.inTime || a.outTime))) ? disputeLinkHtml(r.Name, c.estDate || c.date, c.sup || r.Supervisor, '', false, expDisputePf(a)) : ''}${a.gapMin && !shortTimesText(r, c) ? shortDisputeLinkHtml(r.Name, c.estDate || c.date, c.sup || r.Supervisor, '') : ''}
+      <div class="cal-hols" data-d="${c.date}">${holidayHtml(c.date)}</div></div>`;
   }).join('');
   const sm = trackerSummary(est), nowD = ymd(estNow());
   /* Month totals for the card: restroom time from the LBPRR sheet, lost hours = Short hours time only */
