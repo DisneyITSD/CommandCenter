@@ -2945,12 +2945,20 @@ async function loadAttendance() {
     loliIdx = buildLoliIndex(loliRows);
     loliRaw = loliRows;
     lbprrError = '';
-    lbprrRaw = convertRawUnavail(await fetchCSV(LBPRR_URL, { raw: true }).catch(e => { lbprrError = e.message; return []; }));
-    otRaw = await fetchCSV(OT_URL, { raw: true }).catch(e => { otError = e.message; return []; });
-    txRaw = await fetchCSV(TX_URL, { raw: true }).catch(() => []);
     toolError = '';
-    toolRaw = await fetchCSV(sheetUrl(TOOL_GID), { raw: true }).catch(e => { toolError = e.message; return []; });
-    shRaw = await fetchCSV(SH_URL, { raw: true }).catch(() => []);
+    // these tabs load at the same time instead of one after another
+    const [lbprrRows, otRows, txRows, toolRows, shRows] = await Promise.all([
+      fetchCSV(LBPRR_URL, { raw: true }).catch(e => { lbprrError = e.message; return []; }),
+      fetchCSV(OT_URL, { raw: true }).catch(e => { otError = e.message; return []; }),
+      fetchCSV(TX_URL, { raw: true }).catch(() => []),
+      fetchCSV(sheetUrl(TOOL_GID), { raw: true }).catch(e => { toolError = e.message; return []; }),
+      fetchCSV(SH_URL, { raw: true }).catch(() => [])
+    ]);
+    lbprrRaw = convertRawUnavail(lbprrRows);
+    otRaw = otRows;
+    txRaw = txRows;
+    toolRaw = toolRows;
+    shRaw = shRows;
     loadErrors.loli = loliInfo.error ? `Couldn't load the "LOLI Actual" tab (${loliInfo.error}) - check the tab name and sharing`
                     : !loliInfo.rows ? 'The "LOLI Actual" tab was read but no log-in rows were found (' + loliInfo.sample + ') - the tab name may not be matching; set LOLI_GID in the code' : '';
     loadErrors.attendance = '';
