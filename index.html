@@ -2417,6 +2417,17 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   <div class="panel" id="disputeFormBox"></div>
 </section>
 
+<dialog id="resolveDlg" aria-labelledby="resolveTitle" style="width:min(340px,92vw);padding:18px;border:1px solid var(--line,#d1d5db);border-radius:12px;background:var(--surface,#fff);color:var(--ink,#111827)">
+  <form method="dialog">
+    <p id="resolveTitle" style="margin:0 0 12px;font-weight:600">Mark the tool issue for <span id="resolveWho"></span> as resolved?</p>
+    <label for="resolveName">Your name (optional)</label>
+    <input id="resolveName" type="text" maxlength="60" autocomplete="name" style="display:block;width:100%;box-sizing:border-box;margin:4px 0 14px;padding:8px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit">
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button value="ok">Mark resolved</button>
+    </div>
+  </form>
+</dialog>
 <section class="tab-panel" id="toolFormTab" hidden>
   <div class="panel"><iframe src="https://docs.google.com/forms/d/e/1FAIpQLSfmyNv8g0XSsP-sAs-sm3pfgpvnaiRediLaUWcLUn9wLcKZBw/viewform?embedded=true" width="100%" height="1200"></iframe></div>
 </section>
@@ -4133,7 +4144,7 @@ let toolRaw = [], toolError = '';
 const toolDone = new Set();      // resolved from this screen, until the sheet copy catches up
 function toolRows() {
   const head = (toolRaw[0] || []).map(h => String(h).trim().toLowerCase()), col = re => head.findIndex(h => re.test(h));
-  const c = { ts: col(/timestamp/), agent: col(/agent/), why: col(/reason|tool/), start: col(/start.*time|issue start$/), day: col(/start date/), by: col(/submitted/), done: col(/resolved/) };
+  const c = { ts: col(/timestamp/), agent: col(/agent/), why: col(/reason|tool/), start: col(/start.*time|issue start$/), day: col(/start date/), by: col(/submitted/), done: col(/resolved(?!\s*by)/), doneBy: col(/resolved\s*by/) };
   if (c.agent < 0) return [];
   const get = (x, i) => i < 0 ? '' : String(x[i] ?? '').trim();
   const dayMs = t => { const m = t.match(/(\d+)\/(\d+)\/(\d{4})/); return m ? Date.UTC(+m[3], +m[1] - 1, +m[2]) : null; };
@@ -4146,7 +4157,7 @@ function toolRows() {
     /* no start date on the form: a start time later than the submission belongs to the day before */
     if (start != null && c.day < 0 && tsAt != null && start > tsAt + 3600000) start -= 86400000;
     const end = dayMs(done) == null ? null : dayMs(done) + (clock(done) || 0) * 60000;
-    return { ts, name, why: get(x, c.why), by: get(x, c.by), start, done, end };
+    return { ts, name, why: get(x, c.why), by: get(x, c.by), start, done, end, doneBy: get(x, c.doneBy) };
   }).filter(x => x.name && x.start != null);
 }
 /* Issues open at the date and time on screen (EST) */
@@ -4160,15 +4171,24 @@ function renderToolIssues(list, date, mins) {
   const age = ms => { const n = Math.max(0, Math.round(ms / 60000)); return n < 60 ? `${n} min` : `${Math.floor(n / 60)}h ${n % 60}m`; };
   $('toolList').innerHTML = toolError ? emptyItem('#b45309', '⚠️ Could not read the Tools issue tab')
     : !list.length ? emptyItem('#b45309', '🛠️ No tool issues')
-    : list.sort((a, b) => a.start - b.start).map(x => `<li><strong>${esc(x.name)}</strong><br><small>${esc(x.why)}</small><br><small>Since ${fmtAMPM(toHHMM(new Date(x.start).getUTCHours() * 60 + new Date(x.start).getUTCMinutes()))} EST · ${age(at - x.start)}${x.by ? ' · by ' + esc(x.by) : ''}</small>${x.done ? '' : `<br><button type="button" data-ts="${esc(x.ts)}" data-agent="${esc(x.name)}" onclick="resolveToolIssue(this)">✔ Resolved</button>`}</li>`).join('');
+    : list.sort((a, b) => a.start - b.start).map(x => `<li><strong>${esc(x.name)}</strong><br><small>${esc(x.why)}</small><br><small>Since ${fmtAMPM(toHHMM(new Date(x.start).getUTCHours() * 60 + new Date(x.start).getUTCMinutes()))} EST · ${age(at - x.start)}${x.by ? ' · by ' + esc(x.by) : ''}${x.doneBy ? ' · resolved by ' + esc(x.doneBy) : ''}</small>${x.done ? '' : `<br><button type="button" data-ts="${esc(x.ts)}" data-agent="${esc(x.name)}" onclick="resolveToolIssue(this)">✔ Resolved</button>`}</li>`).join('');
+}
+/* Confirm box with an optional name. Resolves to the name ('' if left blank), or null if cancelled */
+function askResolver(agent) {
+  const dlg = $('resolveDlg'), name = $('resolveName');
+  $('resolveWho').textContent = agent;
+  name.value = ''; dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise(done => dlg.addEventListener('close', () => done(dlg.returnValue === 'ok' ? name.value.trim() : null), { once: true }));
 }
 async function resolveToolIssue(btn) {
   if (!TOOL_SCRIPT_URL) return alert('The Resolved button is not connected yet. Deploy the Apps Script and paste its URL into TOOL_SCRIPT_URL.');
   const { ts, agent } = btn.dataset;
-  if (!confirm(`Mark the tool issue for ${agent} as resolved?`)) return;
+  const resolvedBy = await askResolver(agent);
+  if (resolvedBy === null) return;      // cancelled
   btn.disabled = true;
   try {
-    const res = await (await fetch(TOOL_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ timestamp: ts, agent }) })).json();
+    const res = await (await fetch(TOOL_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ timestamp: ts, agent, resolvedBy }) })).json();
     if (!res.ok) throw new Error(res.error);
     toolDone.add(ts + '|' + agent);
     runLookup();
