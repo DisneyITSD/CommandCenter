@@ -2004,7 +2004,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 <details class="faq-q"><summary>Why is some data missing?</summary><div class="faq-a">Either the data was submitted incorrectly, or the raw data has not been updated. Please check with Manilyn to check the raw file.</div></details>
 </div></details>
 <details class="faq-q"><summary><span class="faq-ic"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span>Announcements</summary><div class="faq-a"><p><b>What it shows:</b> Announcements, reminders and information posts.</p><p><b>How it works:</b> Filter by priority or site, include expired posts, search, or add one with + New Announcement.</p></div></details>
-<details class="faq-q"><summary><span class="faq-ic"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>Missing Agent Checker</summary><div class="faq-a"><p><b>What it shows:</b> Found Working, Missing and Unexpected agents.</p><p><b>How it works:</b> Turn on Live Mode, paste the Agent Name column from CXone, then click Check Missing Agents. Missing means on the Dashboard Working list but not in your paste. Unexpected is the opposite.</p></div></details>
+<details class="faq-q"><summary><span class="faq-ic"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>Missing Agent Checker</summary><div class="faq-a"><p><b>What it shows:</b> Found Working, Missing and Unexpected agents.</p><p><b>How it works:</b> Turn on Live Mode, paste the Agent Name column from CXone, then click Check Missing Agents. Missing means on the Dashboard Working list but not in your paste. Unexpected means in your paste but not on a scheduled shift right now (breaks and lunch count as on shift). 🛠️ Tool issue marks an agent with an open tool issue.</p></div></details>
   </div>
   <div class="panel faq-sec"><h3>Schedules &amp; Coverage</h3><p class="faq-a">Who is scheduled, when, and whether there are enough people.</p>
 <details class="faq-q"><summary><span class="faq-ic"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M11 14h1v5"/></svg></span>Daily view</summary><div class="faq-a"><p><b>What it shows:</b> Shift, breaks, lunch and supervisor for each agent on a chosen date, in EST or PH time.</p><p><b>How it works:</b> Filter by supervisor or site, search an agent, or click a column title to sort.</p></div></details>
@@ -2320,7 +2320,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
 <!-- ============ MISSING AGENT CHECKER ============ -->
 <section class="tab-panel" id="missingTab" hidden>
   <a class="back-pill" href="#lookupTab" data-tab="lookupTab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>Back to Dashboard</a>
-  <div class="view-hint">🔎 Compare the agents on the CXone dashboard with your Dashboard Working list.<br>Agents on the Working list but not in your pasted list are Missing; agents in your pasted list but not on the Working list are Unexpected.</div>
+  <div class="view-hint">🔎 Compare the agents on the CXone dashboard with your Dashboard Working list.<br>Agents on the Working list but not in your pasted list are Missing; agents in your pasted list who are not on a scheduled shift are Unexpected.</div>
   <div class="note red">
     ⚠️ <strong>Live Mode is required.</strong>
     The Missing Agent Checker compares your pasted list against the current Dashboard Working list.
@@ -2605,6 +2605,8 @@ let loliIdx = new Map();     // normalized agent name -> [{date, login, logout}]
 let dailyMap = new Map();
 let rosterHist = new Map();   // normalized agent name -> [{ from, to, sup }] from the "Roster By Date" tab
 let currentWorkingAgents = [];
+let onShiftAgents = new Set(), awayAgents = new Map();      // for the checker's Unexpected list (all supervisors)
+let currentToolAgents = new Set();      // agents with an open tool issue
 let realtimeMode = false, realtimeTimer = null;
 let activeTab = 'lookupTab';
 let metricHeads = [], metricWeights = [], metricRows = [];
@@ -4137,7 +4139,7 @@ function buildVlLogins() {
     ? rows.map(x => `<tr><td>${esc(fmtDate(parseYMD(x.date)))}</td><td style="text-align:left">${esc(x.name)}</td><td>${esc(x.sup)}</td><td>${esc(x.leave)}</td><td>${esc(x.shift)}</td><td>${esc(x.login || '—')}</td><td>${esc(x.logout || '—')}</td><td>${x.as}</td></tr>`).join('')
     : '<tr><td colspan="8" style="text-align:left">No log-ins on plotted leave in this month</td></tr>';
 }
-/* ===== TOOL ISSUES: "Tools issue" tab (Google Form responses). Open issues show on the Dashboard and leave the Working count ===== */
+/* ===== TOOL ISSUES: "Tools issue" tab (Google Form responses). Open issues show on the Dashboard; agents stay in the Working count ===== */
 const TOOL_GID = '945075334';
 const TOOL_SCRIPT_URL = '';      // paste the Apps Script web app URL here to switch on the Resolved button
 let toolRaw = [], toolError = '';
@@ -4612,6 +4614,7 @@ function runLookupRaw() {
 
   const w = [], b = [], l = [], pto = [], calledOff = [], upBreaks = [], upLunches = [];
   let dupListed = 0;
+  onShiftAgents = new Set();
 
   estData.forEach(r0 => {
     const r = rowFor(r0, date);
@@ -4654,6 +4657,7 @@ function runLookupRaw() {
 
     const st = getStatus(r, date, time);
     if (!st) return;
+    onShiftAgents.add(normName(r.Name));      // on shift, including break / lunch
     if (supFilter !== ALL && r.Supervisor !== supFilter) return;
 
     breakList(r).forEach(k => {
@@ -4675,6 +4679,7 @@ function runLookupRaw() {
   let otN = 0;
   otActiveNow(date, mins).forEach(o => {
     const k = normName(o.name), r0 = estData.find(x => normName(x.Name) === k), sup = r0 ? (r0.Supervisor || '') : '';
+    if (!pto.some(x => normName(x.name) === k) && !calledOff.some(x => normName(x.name) === k)) onShiftAgents.add(k);
     if (supFilter !== ALL && sup !== supFilter) return;
     const ex = w.find(x => normName(x.name) === k);
     if (ex) { if (!ex.ot) { ex.ot = true; otN++; } return; }
@@ -4689,14 +4694,12 @@ function runLookupRaw() {
     }
   });
 
-  /* Open tool issues: these agents cannot take calls, so they leave Working / Break / Lunch */
+  /* Open tool issues: these agents stay on their lists; the Missing Agent Checker tags them */
   const toolList = toolOpenAt(date, mins).filter(x => { const r0 = estData.find(y => normName(y.Name) === normName(x.name)); return r0 && (supFilter === ALL || r0.Supervisor === supFilter); });
-  const down = new Set(toolList.map(x => normName(x.name)));
-  let toolN = 0;      // taken out of Working: still part of the team total
-  [w, b, l, upBreaks, upLunches].forEach(list => { for (let i = list.length - 1; i >= 0; i--) if (down.has(normName(list[i].name))) { list.splice(i, 1); if (list === w) toolN++; } });
+  currentToolAgents = new Set(toolList.map(x => normName(x.name)));
   renderToolIssues(toolList, date, mins);
 
-  const total = w.length + pto.length + calledOff.length + toolN - dupListed;
+  const total = w.length + pto.length + calledOff.length - dupListed;
   const pct = n => (total ? ((n / total) * 100).toFixed(1) : 0) + '% of team';
   [['workingCount', 'staffingPercent', w.length], ['breakCount', 'breakPercent', b.length],
    ['lunchCount', 'lunchPercent', l.length], ['ptoCount', 'ptoPercent', pto.length],
@@ -4707,6 +4710,7 @@ function runLookupRaw() {
   const order = { working: 1, break: 2, lunch: 3 };
   w.sort((x, y) => order[x.type] - order[y.type] || x.name.localeCompare(y.name));
   currentWorkingAgents = w.map(x => up(x.name));
+  awayAgents = new Map([...calledOff.filter(x => x.onNow).map(x => [normName(x.name), 'Absent']), ...pto.filter(x => x.onNow).map(x => [normName(x.name), 'On leave'])]);
 
   $('workingList').innerHTML = bySup(w, x => `<li class="${x.type}">${esc(x.name)}${x.tx ? ` <span class="tx-badge" title="Temporarily transferred from ${esc(x.tx)}">🔁 ${esc(x.tx)}</span>` : ''}${x.ot ? ' <span class="ot-badge" title="On overtime">OT</span>' : ''}</li>`);
   $('breakList').innerHTML = b.length ? b.map(x => nameTimeItem('break', x)).join('') : emptyItem('#ff9800', '☕ No ongoing breaks');
@@ -7059,12 +7063,14 @@ function checkMissingAgents() {
   const workingKeys = new Set(currentWorkingAgents.map(normName));
   const found = currentWorkingAgents.filter(a => pastedKeys.has(normName(a)));
   const missing = currentWorkingAgents.filter(a => !pastedKeys.has(normName(a)));
-  const unexpected = pasted.filter(a => !workingKeys.has(normName(a)));
+  const unexpected = pasted.filter(a => !workingKeys.has(normName(a)) && !onShiftAgents.has(normName(a)));
+  const known = new Set(estData.map(r => normName(r.Name)));
+  const why = a => awayAgents.get(normName(a)) || (known.has(normName(a)) ? 'Not on shift' : 'Not found in schedule');
 
-  const list = (arr, style = '') => arr.map(x => `<li ${style}>${esc(toProperCase(x))}</li>`).join('');
+  const list = (arr, style = '') => arr.map(x => `<li ${style}>${esc(toProperCase(x))}${currentToolAgents.has(normName(x)) ? ' <span title="Has an open tool issue">🛠️ Tool issue</span>' : ''}</li>`).join('');
   $('foundAgents').innerHTML = list(found, 'class="working"');
   $('missingAgents').innerHTML = list(missing, 'style="color:red;font-weight:bold"');
-  $('unexpectedAgents').innerHTML = list(unexpected, 'style="color:#ff9800;font-weight:bold"');
+  $('unexpectedAgents').innerHTML = unexpected.map(a => `<li style="color:#ff9800;font-weight:bold">${esc(toProperCase(a))} <small>(${why(a)})</small></li>`).join('');
 }
 
 /* =====================================================================
