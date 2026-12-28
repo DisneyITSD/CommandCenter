@@ -1544,6 +1544,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
       <div class="sm-label" role="presentation">Disputes</div>
       <a class="tab-btn" href="#disputeFormTab" data-tab="disputeFormTab" data-title="Log-in / Log-out dispute form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Log-in / log-out dispute</span></a>
       <div class="sm-label" role="presentation">Dashboard</div>
+      <a class="tab-btn" href="#toolFormTab" data-tab="toolFormTab" data-title="Tool issue report" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.9-.6-.6-2.9z"/></svg><span>Tool issue report</span></a>
       <a class="tab-btn" href="#announcementFormTab" data-tab="announcementFormTab" data-title="Announcement form" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Announcement</span></a>
     </div>
     <button type="button" class="submit-btn" id="submitBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="submitMenu"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg><span>Submit a form</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
@@ -1630,6 +1631,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
     </div>
     <div class="panel"><h3>📋 Leave</h3><div id="ptoList"></div></div>
     <div class="panel"><h3>🚫 Absenteeism</h3><div id="calledOffList"></div></div>
+    <div class="panel" id="toolPanel"><h3>🛠️ Tool Issues</h3><ul id="toolList"></ul></div>
     <div class="panel" id="otPanel" style="display:none">
       <h3>⏱ Overtime</h3>
       <ul id="otList"></ul>
@@ -2415,6 +2417,10 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   <div class="panel" id="disputeFormBox"></div>
 </section>
 
+<section class="tab-panel" id="toolFormTab" hidden>
+  <div class="panel"><iframe src="https://docs.google.com/forms/d/e/1FAIpQLSfmyNv8g0XSsP-sAs-sm3pfgpvnaiRediLaUWcLUn9wLcKZBw/viewform?embedded=true" width="100%" height="1200"></iframe></div>
+</section>
+
 <section class="tab-panel" id="announcementFormTab" hidden>
   <div class="view-hint">📢 Submit dashboard announcements and reminders.<br>They appear on the Dashboard and the Announcements page.</div>
   <div class="panel">
@@ -2808,7 +2814,7 @@ function sortBy(view, col) {
    TABS
    ===================================================================== */
 /* Every form page opens as a pop-up over the page you are on (not as its own page) */
-const FORM_POPUP_TABS = new Set(['attendanceFormTab', 'attendanceTimeFormTab', 'ptoFormTab', 'disputeFormTab', 'announcementFormTab']);
+const FORM_POPUP_TABS = new Set(['attendanceFormTab', 'attendanceTimeFormTab', 'ptoFormTab', 'disputeFormTab', 'announcementFormTab', 'toolFormTab']);
 function showTab(id) {
   if (FORM_POPUP_TABS.has(id)) {
     if (!document.querySelector('.tab-panel:not([hidden])')) showTab('lookupTab');      // opened straight from a link: show a page behind the pop-up
@@ -2929,6 +2935,8 @@ async function loadAttendance() {
     lbprrRaw = convertRawUnavail(await fetchCSV(LBPRR_URL, { raw: true }).catch(e => { lbprrError = e.message; return []; }));
     otRaw = await fetchCSV(OT_URL, { raw: true }).catch(e => { otError = e.message; return []; });
     txRaw = await fetchCSV(TX_URL, { raw: true }).catch(() => []);
+    toolError = '';
+    toolRaw = await fetchCSV(sheetUrl(TOOL_GID), { raw: true }).catch(e => { toolError = e.message; return []; });
     shRaw = await fetchCSV(SH_URL, { raw: true }).catch(() => []);
     loadErrors.loli = loliInfo.error ? `Couldn't load the "LOLI Actual" tab (${loliInfo.error}) - check the tab name and sharing`
                     : !loliInfo.rows ? 'The "LOLI Actual" tab was read but no log-in rows were found (' + loliInfo.sample + ') - the tab name may not be matching; set LOLI_GID in the code' : '';
@@ -4118,6 +4126,54 @@ function buildVlLogins() {
     ? rows.map(x => `<tr><td>${esc(fmtDate(parseYMD(x.date)))}</td><td style="text-align:left">${esc(x.name)}</td><td>${esc(x.sup)}</td><td>${esc(x.leave)}</td><td>${esc(x.shift)}</td><td>${esc(x.login || '—')}</td><td>${esc(x.logout || '—')}</td><td>${x.as}</td></tr>`).join('')
     : '<tr><td colspan="8" style="text-align:left">No log-ins on plotted leave in this month</td></tr>';
 }
+/* ===== TOOL ISSUES: "Tools issue" tab (Google Form responses). Open issues show on the Dashboard and leave the Working count ===== */
+const TOOL_GID = '945075334';
+const TOOL_SCRIPT_URL = '';      // paste the Apps Script web app URL here to switch on the Resolved button
+let toolRaw = [], toolError = '';
+const toolDone = new Set();      // resolved from this screen, until the sheet copy catches up
+function toolRows() {
+  const head = (toolRaw[0] || []).map(h => String(h).trim().toLowerCase()), col = re => head.findIndex(h => re.test(h));
+  const c = { ts: col(/timestamp/), agent: col(/agent/), why: col(/reason|tool/), start: col(/start.*time|issue start$/), day: col(/start date/), by: col(/submitted/), done: col(/resolved/) };
+  if (c.agent < 0) return [];
+  const get = (x, i) => i < 0 ? '' : String(x[i] ?? '').trim();
+  const dayMs = t => { const m = t.match(/(\d+)\/(\d+)\/(\d{4})/); return m ? Date.UTC(+m[3], +m[1] - 1, +m[2]) : null; };
+  const clock = t => { const m = t.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)?/i); if (!m) return null; let h = +m[1]; if (m[3]) h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); return h * 60 + +m[2]; };
+  return toolRaw.slice(1).map(x => {
+    const ts = get(x, c.ts), name = get(x, c.agent), done = get(x, c.done);
+    const tsAt = dayMs(ts) == null ? null : dayMs(ts) + (clock(ts) || 0) * 60000;
+    const t = clock(get(x, c.start)), d = dayMs(get(x, c.day)) ?? dayMs(ts);
+    let start = d == null ? null : d + (t ?? clock(ts) ?? 0) * 60000;
+    /* no start date on the form: a start time later than the submission belongs to the day before */
+    if (start != null && c.day < 0 && tsAt != null && start > tsAt + 3600000) start -= 86400000;
+    const end = dayMs(done) == null ? null : dayMs(done) + (clock(done) || 0) * 60000;
+    return { ts, name, why: get(x, c.why), by: get(x, c.by), start, done, end };
+  }).filter(x => x.name && x.start != null);
+}
+/* Issues open at the date and time on screen (EST) */
+function toolOpenAt(date, mins) {
+  const [y, m, d] = date.split('-').map(Number), at = Date.UTC(y, m - 1, d) + mins * 60000;
+  return toolRows().filter(x => !toolDone.has(x.ts + '|' + x.name) && x.start <= at + 1800000 && (!x.done || (x.end != null && at < x.end)));
+}
+function renderToolIssues(list, date, mins) {
+  const panel = $('toolPanel'); if (!panel) return;
+  const [y, m, d] = date.split('-').map(Number), at = Date.UTC(y, m - 1, d) + mins * 60000;
+  const age = ms => { const n = Math.max(0, Math.round(ms / 60000)); return n < 60 ? `${n} min` : `${Math.floor(n / 60)}h ${n % 60}m`; };
+  $('toolList').innerHTML = toolError ? emptyItem('#b45309', '⚠️ Could not read the Tools issue tab')
+    : !list.length ? emptyItem('#b45309', '🛠️ No tool issues')
+    : list.sort((a, b) => a.start - b.start).map(x => `<li><strong>${esc(x.name)}</strong><br><small>${esc(x.why)}</small><br><small>Since ${fmtAMPM(toHHMM(new Date(x.start).getUTCHours() * 60 + new Date(x.start).getUTCMinutes()))} EST · ${age(at - x.start)}${x.by ? ' · by ' + esc(x.by) : ''}</small>${x.done ? '' : `<br><button type="button" data-ts="${esc(x.ts)}" data-agent="${esc(x.name)}" onclick="resolveToolIssue(this)">✔ Resolved</button>`}</li>`).join('');
+}
+async function resolveToolIssue(btn) {
+  if (!TOOL_SCRIPT_URL) return alert('The Resolved button is not connected yet. Deploy the Apps Script and paste its URL into TOOL_SCRIPT_URL.');
+  const { ts, agent } = btn.dataset;
+  if (!confirm(`Mark the tool issue for ${agent} as resolved?`)) return;
+  btn.disabled = true;
+  try {
+    const res = await (await fetch(TOOL_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ timestamp: ts, agent }) })).json();
+    if (!res.ok) throw new Error(res.error);
+    toolDone.add(ts + '|' + agent);
+    runLookup();
+  } catch (e) { btn.disabled = false; alert('Could not mark it resolved: ' + e.message); }
+}
 const TAB_RENDERERS = {
   chatTab: () => chatOpen(),
   lbprrTab: buildLbprr,
@@ -4613,7 +4669,14 @@ function runLookupRaw() {
     }
   });
 
-  const total = w.length + pto.length + calledOff.length - dupListed;
+  /* Open tool issues: these agents cannot take calls, so they leave Working / Break / Lunch */
+  const toolList = toolOpenAt(date, mins).filter(x => { const r0 = estData.find(y => normName(y.Name) === normName(x.name)); return r0 && (supFilter === ALL || r0.Supervisor === supFilter); });
+  const down = new Set(toolList.map(x => normName(x.name)));
+  let toolN = 0;      // taken out of Working: still part of the team total
+  [w, b, l, upBreaks, upLunches].forEach(list => { for (let i = list.length - 1; i >= 0; i--) if (down.has(normName(list[i].name))) { list.splice(i, 1); if (list === w) toolN++; } });
+  renderToolIssues(toolList, date, mins);
+
+  const total = w.length + pto.length + calledOff.length + toolN - dupListed;
   const pct = n => (total ? ((n / total) * 100).toFixed(1) : 0) + '% of team';
   [['workingCount', 'staffingPercent', w.length], ['breakCount', 'breakPercent', b.length],
    ['lunchCount', 'lunchPercent', l.length], ['ptoCount', 'ptoPercent', pto.length],
