@@ -2310,6 +2310,7 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
   <div class="daily-summary">
     <div class="summary-box">👤 Agents: <span id="mcsCount">0</span></div>
   </div>
+  <div class="ss-tools"><div class="msel" id="mcsTableColWrap"><button type="button" class="ss-fchip" id="mcsTableColBtn" aria-haspopup="true">⚙ Columns ▾</button><div class="msel-panel tbl-cols" id="mcsTableColPanel" hidden></div></div></div>
   <div class="panel">
     <div class="schedule-container">
       <table id="mcsTable"><thead></thead><tbody></tbody></table>
@@ -9480,7 +9481,7 @@ function ssApplyCols() {
 
 /* ===== Show / hide columns on the Quality Assurance, Metric Scorecard and Stack Ranking tables (Summary tab) =====
    Columns are remembered per table in this browser, by column title; the first (agent) column always stays. */
-const SS_TBL_KEY = 'ditsc_ss_tblcols', SS_TBL_IDS = ['ssQaTable', 'ssMcsTable', 'ssMetricTable'];
+const SS_TBL_KEY = 'ditsc_ss_tblcols', SS_TBL_IDS = ['ssQaTable', 'ssMcsTable', 'ssMetricTable', 'mcsTable'];
 let ssTblHidden = {};
 try { ssTblHidden = JSON.parse(localStorage.getItem(SS_TBL_KEY) || '{}') || {}; } catch (e) { ssTblHidden = {}; }
 const ssThLabel = th => { const c = th.cloneNode(true); c.querySelectorAll('small').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
