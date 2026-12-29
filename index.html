@@ -4313,7 +4313,7 @@ function getStatus(r, date, time) {
   if (!working) return null;
 
   const lunch = tm(r['Lunch']);
-  if (lunch != null && c >= lunch && c < lunch + 60) return 'Lunch';
+  if (lunch != null && c >= lunch && c < lunch + 60 && !lunchWorked(r.Name, otDayNum(date) * 1440 + c)) return 'Lunch';
 
   for (const k of breakList(r)) {
     if (c >= k.t && c < k.t + k.len) return 'Break';
@@ -4500,6 +4500,26 @@ const otMapBuild = () => {
   otRows().forEach(x => { const k = normName(x.name) + '|' + x.date; const e = m.get(k) || { secs: 0, rows: [] }; e.secs += x.secs; e.rows.push(x); m.set(k, e); });
   return m;
 };
+/* Monthly view only: post-shift overtime that follows an OVERNIGHT shift is shown on the day that shift started.
+   (The dashboard keeps it on the actual day.) Takes and returns a map of 'name|date' -> { secs, rows }. */
+/* Lunch OT: the agent works through the scheduled lunch, so they are not "on lunch" at that time. abs = day number * 1440 + minutes (EST) */
+function lunchWorked(name, abs) {
+  return otRows(true).some(o => { if (!/lunch/i.test(o.type) || normName(o.name) !== normName(name)) return false; const w = otWindow(o); return !!w && w.startAbs <= abs && abs < w.endAbs; });
+}
+function otShiftMap(src) {
+  const out = new Map();
+  src.forEach(e => e.rows.forEach(x => {
+    let date = x.date;
+    const r0 = /post|lunch/i.test(x.type) && x.start != null && estData.find(a => normName(a.Name) === normName(x.name));
+    if (r0) {
+      const prev = addDays(x.date, -1), p = parseShift(shiftFor(rowFor(r0, prev), prev));
+      if (p && p[1] < p[0] && x.start < (p[0] + p[1]) / 2) date = prev;
+    }
+    const k = normName(x.name) + '|' + date, t = out.get(k) || { secs: 0, rows: [] };
+    t.secs += x.secs; t.rows.push(x); out.set(k, t);
+  }));
+  return out;
+}
 /* Monthly view: overtime box inside a day */
 function otCalHtml(map, name, date, ph) {
   const o = map.get(normName(name) + '|' + date);
@@ -4509,7 +4529,7 @@ function otCalHtml(map, name, date, ph) {
     const rng = w ? (ph ? phRange(addDays(x.date, w.off), x.start, dur) + ' PH' : formatTimeRange(toHHMM(x.start), dur) + ' EST') : '';
     return (rng || x.type ? `<small>${esc([rng, x.type].filter(Boolean).join(' · '))}</small>` : '') + otBrkHtml(x, ph, w ? w.off : 0);
   }).join('');
-  return `<div class="cal-ot"><div><span>⏱ Overtime</span><b>${fmtHrs(o.secs / 3600)}</b></div>${lines}</div>`;
+  return `<div class="cal-ot"><div><span>⏱ Overtime${o.rows.some(x => /post/i.test(x.type)) ? ' · Post Shift' : ''}</span><b>${fmtHrs(o.secs / 3600)}</b></div>${lines}</div>`;
 }
 /* Agents whose overtime is running at the selected time */
 function otActiveNow(date, mins) {
@@ -4676,7 +4696,7 @@ function runLookupRaw() {
       if (k.t > mins && k.t <= mins + 30) upBreaks.push({ name: r.Name, sup: r.Supervisor, time: fmtAMPM(toHHMM(k.t)), ph: phTime(date, k.t), lact: k.lact });
     });
     const lt = tm(r['Lunch']);
-    if (lt != null && lt > mins && lt <= mins + 30) upLunches.push({ name: r.Name, sup: r.Supervisor, time: fmtAMPM(toHHMM(lt)), ph: phTime(date, lt) });
+    if (lt != null && lt > mins && lt <= mins + 30 && !lunchWorked(r.Name, otDayNum(date) * 1440 + lt)) upLunches.push({ name: r.Name, sup: r.Supervisor, time: fmtAMPM(toHHMM(lt)), ph: phTime(date, lt) });
 
     w.push({ name: r.Name, sup: r.Supervisor, type: st.toLowerCase(), tx: txFrom });
     if (listed) dupListed++;
@@ -5123,7 +5143,7 @@ function phoneSlotsRaw(date, step = 15) {
       [...breakList(row).map(k => [k.t, k.lact ? 'x' : 'b', k.len]), [tm(row['Lunch']), 'l', 60]].forEach(([t, type, len]) => {
         if (t == null) return;
         const at = [t - 1440, t, t + 1440].find(x => x >= s.start && x < s.end);
-        if (at != null) items.push({ type, start: at, end: at + len });
+        if (at != null && !(type === 'l' && lunchWorked(r.Name, otDayNum(date) * 1440 + at))) items.push({ type, start: at, end: at + len });
       });
     });
     return { name: r.Name, shifts, items };
@@ -5192,7 +5212,7 @@ function phoneWeekDataRaw(monday, f) {
 
           const at = [t - 1440, t, t + 1440].find(x => x >= s.start && x < s.end);
 
-          if (at != null) items.push({ start: at, end: at + len });
+          if (at != null && !(type === 'l' && lunchWorked(r.Name, otDayNum(ds) * 1440 + at))) items.push({ start: at, end: at + len });
 
         });
 
@@ -5625,7 +5645,7 @@ setInterval(syncHolidays, 12 * 60 * 60 * 1000);
 
 function rosterCalendarHtml({ r, cells, est }, today, ph) {
   const utMap = new Map(lbprrRows().map(x => [normName(x.name) + '|' + x.date, x]));
-  const otMap = otMapBuild();
+  const otMap = otShiftMap(otMapBuild());
   const lead = (parseYMD(cells[0].date).getDay() + 6) % 7;
   const dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="cal-dow">${d}</div>`).join('');
   let chg = 0;
