@@ -4473,6 +4473,8 @@ const otSecs = v => {
   const s = utSecs(v); if (s != null) return s;
   const t = clean(v); return /^\d+(\.\d+)?$/.test(t) ? Math.round(parseFloat(t) * 3600) : null;      // "2:00:00" or a plain number of hours
 };
+/* Open overtime slots ("OT 1", "OT 2" ... = Phone; "OT Chat 1" = Chat) are not on the roster but still add to Actual */
+const otSlotTeam = n => { const m = /^\s*OT\s*(phone|chat)?\s*\d+\s*$/i.exec(String(n ?? '')); return m ? (/chat/i.test(m[1] || '') ? 'Chat' : 'Phone') : ''; };
 function otRows(incTx) {
   const rows = otRaw;
   const h = rows.findIndex(r => r.some(x => /agent/i.test(clean(x))) && r.some(x => /date/i.test(clean(x)))
@@ -4485,7 +4487,7 @@ function otRows(incTx) {
   rows.slice(h + 1).forEach(r => {
     const name = clean(r[c.name]), date = parseLoliDate(r[c.date]);
     if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    if (curTeam !== 'All' && (teamIdx.get(normName(name)) || 'Phone') !== curTeam && !(incTx && txAll().by.has(normName(name)))) return;   // incTx: keep transferred agents, the caller checks their team at that minute
+    if (curTeam !== 'All' && (otSlotTeam(name) || teamIdx.get(normName(name)) || 'Phone') !== curTeam && !(incTx && txAll().by.has(normName(name)))) return;   // incTx: keep transferred agents, the caller checks their team at that minute
     const s = c.start >= 0 ? parseLoliClock(r[c.start]) : null, e = c.end >= 0 ? parseLoliClock(r[c.end]) : null;
     let secs = s != null && e != null && s !== e ? ((e - s + 1440) % 1440) * 60 : null;      // the Start - End window wins; the OT Hours cell is only used when a time is missing
     if (secs == null && c.hrs >= 0) secs = otSecs(r[c.hrs]);
@@ -4615,7 +4617,7 @@ function txAll() {
 const txDay = (date, m) => otDayNum(date) * 1440 + m;                      // absolute minute of minute m on a date
 const txAt = (name, abs) => (txAll().by.get(normName(name)) || []).find(x => x.startAbs <= abs && abs < x.endAbs) || null;
 const effTeam = (name, abs) => { const t = txAt(name, abs); return t ? t.to : (teamIdx.get(normName(name)) || 'Phone'); };
-const inTeamAt = (name, abs) => curTeam === 'All' || effTeam(name, abs) === curTeam;
+const inTeamAt = (name, abs) => curTeam === 'All' || (otSlotTeam(name) || effTeam(name, abs)) === curTeam;
 const txTouches = (date, span = 1) => { const a = otDayNum(date) * 1440; return txAll().rows.some(x => x.startAbs < a + (span + 1) * 1440 && x.endAbs > a - 1440); };
 /* While a page is being built, load BOTH teams' data (so an agent moved in from the other team has a schedule, breaks and leave records),
    then every count keeps only the agents whose team AT THAT MINUTE is the team on screen. Only runs when a transfer touches the date. */
@@ -4969,7 +4971,7 @@ function coverageSlotsRaw(date) {
   }));
   /* Overtime adds to Actual (not Expected): an agent whose overtime covers the interval counts once, in the team they are on at that minute */
   const pKeys = new Set(estData.map(r => normName(r.Name)));
-  const otWins = otRows(true).map(o => ({ o, w: otWindow(o) })).filter(x => x.w && pKeys.has(normName(x.o.name))
+  const otWins = otRows(true).map(o => ({ o, w: otWindow(o) })).filter(x => x.w && (pKeys.has(normName(x.o.name)) || otSlotTeam(x.o.name))
     && !livePto(x.o.name, x.o.date) && !recFor(calledOffList, x.o.name, x.o.date));
   const slots = [];
   for (let m = 0; m < 1440; m += 30) {
@@ -5170,7 +5172,7 @@ function phoneSlotsRaw(date, step = 15) {
   });
   /* Overtime: an agent whose overtime covers the interval is on shift and active on phones (counted once, in the team they are on at that minute) */
   const pKeys = new Set(estData.map(r => normName(r.Name)));
-  const otWins = otRows(true).map(o => { const w = otWindow(o); return { o, w, bk: w ? otBrkAbs(o, w.startAbs) : [] }; }).filter(x => x.w && pKeys.has(normName(x.o.name))
+  const otWins = otRows(true).map(o => { const w = otWindow(o); return { o, w, bk: w ? otBrkAbs(o, w.startAbs) : [] }; }).filter(x => x.w && (pKeys.has(normName(x.o.name)) || otSlotTeam(x.o.name))
     && !livePto(x.o.name, x.o.date) && !recFor(calledOffList, x.o.name, x.o.date));
   const slots = [];
   for (let m = 0; m < 1440; m += step) {
@@ -5451,6 +5453,7 @@ function buildScheduleView() {
   const siteByName = new Map(estData.filter(r => r.Site).map(r => [normName(r.Name), r.Site]));
 
   const dayRows = source
+    .filter(r => !afterEnd(r, date) && !afterEnd(estData.find(a => normName(a.Name) === normName(r.Name)), date))   // past their End Date: not listed at all
     .map(r => isPH ? (notEmployed(r, date) ? { ...r, [day]: 'OFF' } : r) : rowFor(r, date))
     .map(r => r.Site ? r : { ...r, Site: siteByName.get(normName(r.Name)) || dailyFor(r, date)?.site || '' })   // PH tab may have no Site column: borrow it from the ET roster
     .filter(r => (sup === ALL || r.Supervisor === sup) && (site === siteAll || r.Site === site) && (!q || up(r.Name).includes(q)))
@@ -7212,7 +7215,7 @@ function buildShiftChanges(date, mins, supFilter) {
   const first = Math.floor(mins / 30) * 30;
   /* Overtime counts too: an agent whose overtime covers the slot is counted once, in the team they are on at that minute */
   const pKeys = new Set(people.map(p => normName(p.r.Name)));
-  const otWins = otRows(true).map(o => ({ o, w: otWindow(o) })).filter(x => x.w && pKeys.has(normName(x.o.name))
+  const otWins = otRows(true).map(o => ({ o, w: otWindow(o) })).filter(x => x.w && (pKeys.has(normName(x.o.name)) || otSlotTeam(x.o.name))
     && !livePto(x.o.name, x.o.date) && !recFor(calledOffList, x.o.name, x.o.date));
   for (let t = first; t <= first + WINDOW; t += 30) {
     const at = txDay(date, t);
@@ -7333,7 +7336,7 @@ function lbprrRows() {
       o.brk = utFmt(b);
       o.rest = x ? utFmt(x) : '';
     }
-    if (curTeam !== 'All' && (teamIdx.get(normName(name)) || 'Phone') !== curTeam) return;      // follows the Phone / Chat switch (team from the roster, else Phone)
+    if (curTeam !== 'All' && (otSlotTeam(name) || teamIdx.get(normName(name)) || 'Phone') !== curTeam) return;      // follows the Phone / Chat switch (team from the roster, else Phone)
     out.push(o);
   });
   return out.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
