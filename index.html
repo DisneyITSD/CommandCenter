@@ -3526,11 +3526,13 @@ function arSortBy(col) {
   buildAutoRank();
 }
 function renderArMonthPicker() {
-  const allOn = arMonths.length > 1 && arMonths.every(m => arSel.has(m));
+  const cy = String(estNow().getFullYear()), cur = arMonths.filter(m => m.startsWith(cy)), prev = arMonths.filter(m => !m.startsWith(cy));
+  const only = l => l.length > 0 && arSel.size === l.length && l.every(m => arSel.has(m)), allOn = cur.length > 1 && only(cur), prevOn = only(prev);
   $('arMonthPanel').innerHTML =
     `<label class="ytd"><input type="checkbox" data-ytd ${allOn ? 'checked' : ''}> 📅 Year to date</label>` +
-    arMonths.map(m => `<label><input type="checkbox" data-m="${esc(m)}" ${arSel.has(m) ? 'checked' : ''}> ${esc(ssYmLabel(m))}</label>`).join('');
-  $('arMonthBtn').textContent = (allOn ? 'Year to date' : arSel.size === 1 ? ssYmLabel([...arSel][0]) : `${arSel.size} months`) + ' ▾';
+    (prev.length ? `<label class="ytd"><input type="checkbox" data-prev ${prevOn ? 'checked' : ''}> 📅 All of ${+cy - 1}</label>` : '') +
+    [...cur, ...prev].map(m => `<label><input type="checkbox" data-m="${esc(m)}" ${arSel.has(m) ? 'checked' : ''}> ${esc(ssYmLabel(m))}</label>`).join('');
+  $('arMonthBtn').textContent = (allOn ? 'Year to date' : prevOn ? `All of ${+cy - 1}` : arSel.size === 1 ? ssYmLabel([...arSel][0]) : `${arSel.size} months`) + ' ▾';
 }
 function wireAr() {
   if (arWired) return;
@@ -3540,7 +3542,10 @@ function wireAr() {
   document.addEventListener('click', () => { $('arMonthPanel').hidden = true; });
   $('arMonthPanel').addEventListener('change', e => {
     const t = e.target;
-    if (t.dataset.ytd !== undefined) arSel = t.checked ? new Set(arMonths) : new Set([arMonths[arMonths.length - 1]]);
+    if (t.dataset.ytd !== undefined || t.dataset.prev !== undefined) {
+      const cy = String(estNow().getFullYear()), want = t.dataset.prev === undefined;
+      arSel = new Set(t.checked ? arMonths.filter(m => m.startsWith(cy) === want) : [arMonths[arMonths.length - 1]]);
+    }
     else if (t.dataset.m) {
       t.checked ? arSel.add(t.dataset.m) : arSel.delete(t.dataset.m);
       if (!arSel.size) arSel.add(t.dataset.m);               // always keep at least one month
@@ -3698,7 +3703,7 @@ function buildAutoRank() {
   const body = $('arTable').tBodies[0], head = $('arTable').tHead;
   if ($('arWrTop')) $('arWrTop').textContent = AR_WR_TOP;      // the scoring table card is not on this page
   const nowD = estNow();
-  arMonths = Array.from({ length: nowD.getMonth() + 1 }, (_, i) => `${nowD.getFullYear()}-${pad(i + 1)}`);
+  arMonths = [...Array.from({ length: 12 }, (_, i) => `${nowD.getFullYear() - 1}-${pad(i + 1)}`), ...Array.from({ length: nowD.getMonth() + 1 }, (_, i) => `${nowD.getFullYear()}-${pad(i + 1)}`)];
   if (!arSelInit) { arSel = new Set([arMonths[arMonths.length - 1]]); arSelInit = true; }
   arSel = new Set([...arSel].filter(m => arMonths.includes(m)));
   if (!arSel.size) arSel.add(arMonths[arMonths.length - 1]);
