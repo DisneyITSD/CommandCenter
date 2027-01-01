@@ -1972,9 +1972,8 @@ html[data-theme=dark] #arTable tr[class*="mo-"] td:not(.nodata){background:color
     <h3 class="sum-h" style="margin-top:4px">📅 Schedule</h3>
     <div class="view-hint">📊 Monthly schedule for the agent picked above, built from the weekly roster plus the "Schedule By Date" tab.<br>Colours show each day's attendance. A purple outline 🔁 marks days changed from the weekly roster. Hover a day for details.</div>
     <div class="controls">
-      <button type="button" onclick="shiftAgSumMonth(-1)" title="Previous month">‹</button>
-      <input type="month" id="agSumCalMonth" onchange="buildAgSumSchedule()">
-      <button type="button" onclick="shiftAgSumMonth(1)" title="Next month">›</button>
+      <b id="agSumCalLabel"></b>
+      <input type="hidden" id="agSumCalMonth">
       <select id="agSumTz" onchange="buildAgSumSchedule()"><option value="EST">ET</option><option value="PH">PH</option></select>
     </div>
     <div id="agSumCal"></div>
@@ -8548,6 +8547,9 @@ function buildAgentSummary() {
   if (!agSumSel.size) agSumSel.add(D.yms[D.yms.length - 1]);
   renderAgSumMonthPicker();
   renderKpiCards();
+  /* the schedule follows the month filter at the top (latest ticked month) */
+  $('agSumCalMonth').value = [...agSumSel].sort().pop();
+  $('agSumCalLabel').textContent = qaYmLabel($('agSumCalMonth').value);
   buildAgSumSchedule();
   const a = D.agents.find(x => x.name === sel.value);
   window.agSumCopyData = null;
