@@ -6905,11 +6905,25 @@ const MCS_COLS = ['Agent Name', 'Calls Handled', 'Tickets Opened', 'ATT', 'ATT (
 /* Chat agents have their own tab (Agent Name | Supervisor | Chats Handled | Avg Talk Time | Available Time | Refused | Working Rate | QA | FCR | Misroutes) */
 const MCS_COLS_CHAT = ['Agent Name', 'Supervisor', 'Chats Handled', 'Avg Talk Time', 'Available Time', 'Refused', 'Working Rate', 'QA', 'FCR', 'Misroutes'];
 const mcsKey = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/* Scorecard tabs have a separate Year column: join it to the month ("January" + "2027") so each year stays on its own */
+function mcsWithYear(rows) {
+  const key = c => String(c ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const h = rows.findIndex(r => r.some(c => key(c) === 'agentname'));
+  if (h < 0) return rows;
+  const m = rows[h].findIndex(c => key(c) === 'month'), y = rows[h].findIndex(c => key(c) === 'year');
+  if (m < 0 || y < 0) return rows;
+  return rows.map((r, i) => {
+    const mo = String(r[m] ?? '').trim(), yr = String(r[y] ?? '').replace(/[,\s]/g, '');
+    if (i <= h || !mo || !/^20\d{2}$/.test(yr) || /\b20\d{2}\b/.test(mo)) return r;
+    const c = r.slice(); c[m] = mo + ' ' + yr; return c;
+  });
+}
 let mcsHeads = [], mcsRows = [], mcsCols = [], mcsMissing = [], mcsI = { month: -1, agent: -1, sup: -1 };
 
 /* The scorecard has one data set per team: the "Phone" tab and the "Chat" tab. useMcsSet() puts the chosen team's set into the working variables. */
 const MCS_SETS = {};
 function parseMcsSet(rows, wanted) {
+  rows = mcsWithYear(rows);
   const h = rows.findIndex(r => r.some(c => mcsKey(c) === 'agentname'));
   if (h < 0) throw new Error('no "Agent Name" header found - check the tab gid and sharing');
   const heads = rows[h].map(clean), keys = heads.map(mcsKey);
@@ -7022,7 +7036,7 @@ function buildMcs() {
 
   /* Month picker: tick one or more months, or Year to date (defaults to the latest month in the sheet) */
   let months = I.month >= 0 ? [...new Set(mcsRows.map(r => r[I.month]).filter(Boolean))] : [];
-  if (months.every(m => !isNaN(Date.parse(m + ' 1, 2000')))) months.sort((a, b) => Date.parse(a + ' 1, 2000') - Date.parse(b + ' 1, 2000'));
+  months.sort((a, b) => sumRowYm(a).localeCompare(sumRowYm(b)));
   if (!mcsSelInit && months.length) { mcsSel = new Set([months[months.length - 1]]); mcsSelInit = true; }
   { const R = perRangeOf('mcs'); if (R) { const t = perMonthsTouched(R); mcsSel = new Set(months.filter(l => t.some(ym => ssMonthMatches(l, ym)))); } }
   mcsSel = new Set([...mcsSel].filter(m => months.includes(m)));
